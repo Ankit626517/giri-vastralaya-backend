@@ -1,0 +1,49 @@
+import cors from 'cors';
+import hpp from 'hpp';
+import mongoSanitize from 'express-mongo-sanitize';
+import rateLimit from 'express-rate-limit';
+
+import { AppError } from '../utils/app-error.js';
+
+const getPositiveInteger = (name, fallback) => {
+  const value = process.env[name];
+  const parsedValue = Number(value);
+
+  return Number.isInteger(parsedValue) && parsedValue > 0 ? parsedValue : fallback;
+};
+
+const getAllowedOrigins = () =>
+  [process.env.CLIENT_URL, process.env.ADMIN_URL].filter(Boolean);
+
+export const corsMiddleware = cors({
+  credentials: true,
+  origin: (origin, callback) => {
+    if (!origin || getAllowedOrigins().includes(origin)) {
+      return callback(null, true);
+    }
+
+    return callback(new AppError('Origin is not allowed', 403, 'CORS_ORIGIN_DENIED'));
+  },
+});
+
+export const rateLimitMiddleware = rateLimit({
+  legacyHeaders: false,
+  limit: getPositiveInteger('RATE_LIMIT_MAX_REQUESTS', 100),
+  standardHeaders: 'draft-8',
+  windowMs: getPositiveInteger('RATE_LIMIT_WINDOW_MS', 15 * 60 * 1000),
+  handler: (_request, _response, next) => {
+    next(new AppError('Too many requests, please try again later', 429, 'RATE_LIMITED'));
+  },
+});
+
+export const authRateLimitMiddleware = rateLimit({
+  legacyHeaders: false,
+  limit: getPositiveInteger('AUTH_RATE_LIMIT_MAX_REQUESTS', 10),
+  standardHeaders: 'draft-8',
+  windowMs: getPositiveInteger('AUTH_RATE_LIMIT_WINDOW_MS', 15 * 60 * 1000),
+  handler: (_request, _response, next) => {
+    next(new AppError('Too many authentication attempts, please try again later', 429, 'AUTH_RATE_LIMITED'));
+  },
+});
+
+export const requestSanitizers = [mongoSanitize(), hpp()];

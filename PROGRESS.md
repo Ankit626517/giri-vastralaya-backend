@@ -6,11 +6,11 @@ No dates or deadlines here. Order and status only.
 ## Current Position
 
 - **Current phase:** B-1 (Foundation + Auth + Storage setup)
-- **Current chunk:** C1.1 (server skeleton, database connection, error handling)
-- **Chunks done:** none
-- **Current step:** C1.1 ready for owner review and MongoDB startup check
-- **Last completed step:** C0.1 (owner confirmed by starting C1.1)
-- **Blocked on:** local `MONGODB_URI` is required to start the server
+- **Current chunk:** C1.8 (account lockout, active sessions list and multi-device logout, request ID, graceful shutdown)
+- **Chunks done:** C0.1, C1.1, C1.2, C1.3, C1.4, C1.5, C1.6, C1.7 (owner confirmed)
+- **Current step:** C1.8 ready for owner review and manual checks
+- **Last completed step:** C1.7 (owner confirmed)
+- **Blocked on:** nothing
 
 ## Phase Status
 
@@ -40,17 +40,27 @@ Add a line whenever the owner makes or changes a decision.
 - Manual shipping status first, Shiprocket later
 - Redis and BullMQ arrive in Phase B-6, Gemini try-on in Phase B-7
 - All money in paise (integer)
+- The committed Postman collection is maintained folder-wise with every API change; it uses only empty or example variables and never real credentials or tokens.
 
 ## Step Log
 
 Format: `Phase / Step number: short result. Tested how. Notes.`
 
-- B-0 / C0.1 setup: renamed the unborn default branch to `main`; added ignore rules for environment files, dependencies, and logs; added names-only `.env.example`; prepared the owner account/key checklist. Verified by inspecting Git ignore results and the example file. The `dev` branch requires the repository's first commit before Git can create it. Awaiting owner completion of local accounts and `.env`.
-- B-1 / C1.1 foundation: added the Express application skeleton, versioned health route, MongoDB-before-listening startup path, and standard global error responses. Added health and unknown-route tests. Automated HTTP tests run locally; owner must add a reachable `MONGODB_URI` and valid `PORT` to verify full server startup.
+- B-0 / C0.1 setup: renamed the unborn default branch to `main`; added ignore rules for environment files, dependencies, and logs; added names-only `.env.example`; prepared the owner account/key checklist. Verified by inspecting Git ignore results and the example file. Owner confirmed this chunk.
+- B-1 / C1.1 foundation: pinned Express to `4.22.3`; added the Express application skeleton, versioned health route, MongoDB-before-listening startup path, shared async wrapper, and standard global error responses. Node built-in tests pass for the health and unknown-route responses. A deliberately unreachable MongoDB URI prevents startup as required. Awaiting owner manual checks and confirmation.
+- B-1 / C1.2 security, logging, validation: added Helmet, origin-whitelisted CORS, global rate limiting, NoSQL query sanitizing, HPP protection, Winston/Morgan request and error logs, and reusable Zod validation middleware. Node built-in tests pass for health, validation errors, CORS allow/block behavior, rate limiting, and log-file creation. Owner confirmed this chunk.
+- B-1 / C1.3 authentication basics: added the documented User model with password hashing, soft delete, lock fields, and safe serialization; added validated register and login APIs; added stricter auth-only rate limiting. Login returns an access token, while refresh-token sessions remain in C1.4. Node built-in tests pass for registration, validation, duplicate email, login, generic credential failures, auth limiting, and password hashing. Owner confirmed this chunk.
+- B-1 / C1.4 refresh sessions and authorization: added the documented Session model with only a refresh-token hash, device information, expiry, and revocation state; login now sets the refresh token in a same-site, httpOnly cookie (secure in production). Refresh rotates that token and returns a new access token; logout revokes its session and clears the cookie. Added access-token protection, `user`/`admin` authorization, and test-only routes gated to `NODE_ENV=test`. Node built-in tests pass for token hashing, rotation, revocation, validation, protected and admin access, blocked-user rejection, and all earlier behavior. Owner confirmed this chunk.
+- B-1 / owner change: removed the early Swagger exception completely. There is no Swagger runtime route, configuration, environment variable, CORS allowance, package dependency, lockfile entry, or test remaining before its planned B-6 implementation.
+- B-1 / C1.5 password and profile: added minimal SMTP password-reset email delivery, hashed and expiring single-use reset tokens, strict forgot-password limiting, protected profile read/update, and authenticated password change. Reset and password change revoke all active refresh sessions. Email sending is mocked in automated tests. Automated tests also confirm reset tokens and reset URLs never appear in application error or request logs. Owner confirmed this chunk.
+- B-1 / workflow: added the source-maintained, folder-organized Postman collection for all implemented endpoints and made its update/validation a required step in `AGENTS.md` and `CHUNKS.md` for every future API change.
+- B-1 / C1.6 email verification & welcome: extended the email service with verification and welcome templates (reset template preserved); registration now generates a hashed, time-limited verification token and sends a verification link, gracefully continuing and safely logging without exposing tokens if email dispatch fails; added single-use verify email API which marks the account verified and triggers a welcome email; added generic-response resend verification API with strict rate limiting; unverified users can still log in; exposed `emailVerified` on `GET /users/me`; created reusable `requireEmailVerified` middleware with unit tests. Centralized `STORE_NAME` constant/env defaulting to "Giri Vastralaya" across templates and Postman collection. Automated tests verify tokens never appear in logs and mock email transport. Owner confirmed this chunk.
+- B-1 / C1.7 Google login: added Google ID token verification against `GOOGLE_CLIENT_ID` (audience, issuer, `email_verified`); implemented safe account-linking (clears untrusted unverified passwords and revokes existing sessions when linking via Google); creates new verified user without password if new; issues access token and httpOnly refresh cookie; sends welcome email; strict auth rate limiting applied; never logs ID tokens or raw profile payloads. Node tests mock Google verification without network calls. Owner confirmed this chunk.
+- B-1 / C1.8 lockout, sessions, request ID, graceful shutdown: implemented account lockout with env-configurable `MAX_LOGIN_ATTEMPTS` and `LOCKOUT_DURATION_MINUTES` returning identical generic 401 error payloads to prevent email enumeration; password reset and Google authentication reset lock; added `GET /api/v1/users/me/sessions` exposing device info and `isCurrent` without exposing tokens or hashes; added `DELETE /api/v1/users/me/sessions/:id` (single session) and `DELETE /api/v1/users/me/sessions` (all other sessions); added validated `X-Request-Id` tracing middleware returning header and attaching to logs and error responses; added graceful shutdown handler closing HTTP server, disconnecting MongoDB, and enforcing safety timeout on `SIGTERM` and `SIGINT`. All 46 automated tests pass. Postman collection updated with Sessions folder and `sessionId` variable. Awaiting owner review and confirmation.
 
 ## Blockers
 
-- Local `MONGODB_URI` and `PORT` values are required to start the server.
+(empty)
 
 ## Open Questions For The Owner
 
@@ -60,11 +70,6 @@ Format: `Phase / Step number: short result. Tested how. Notes.`
 
 Things only the owner can do (create accounts, add keys to `.env`, confirm decisions).
 
-- Create MongoDB Atlas access and add `MONGODB_URI` to the local `.env`.
-- Create AWS S3, CloudFront, and least-privilege IAM credentials; add the `AWS_*` and `CLOUDFRONT_DOMAIN` variables to the local `.env`.
-- Create Razorpay test and webhook credentials; add the `RAZORPAY_*` variables to the local `.env`.
-- Create Google OAuth credentials; add `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` to the local `.env`.
-- Create email-provider credentials; add the `EMAIL_*` variables to the local `.env`.
-- Add the remaining names in `.env.example` when their scheduled phases need them; do not commit `.env`.
-- Create the `dev` branch from `main` after the repository's initial commit.
-- Add `PORT` and `MONGODB_URI` to the local `.env` before running the server.
+- Set `JWT_ACCESS_SECRET`, `JWT_ACCESS_EXPIRES_IN`, `JWT_REFRESH_SECRET`, `JWT_REFRESH_EXPIRES_IN`, `PASSWORD_RESET_EXPIRES_IN_MINUTES`, `EMAIL_VERIFICATION_EXPIRES_IN_HOURS`, `MAX_LOGIN_ATTEMPTS`, `LOCKOUT_DURATION_MINUTES`, `AUTH_RATE_LIMIT_WINDOW_MS`, `AUTH_RATE_LIMIT_MAX_REQUESTS`, `EMAIL_PROVIDER`, `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_USERNAME`, `EMAIL_PASSWORD`, `EMAIL_FROM`, `CLIENT_URL`, `STORE_NAME`, `GOOGLE_CLIENT_ID`, and `GOOGLE_CLIENT_SECRET` in `Backend/.env`.
+
+

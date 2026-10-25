@@ -32,9 +32,11 @@ You do not invent features, change decisions, or skip steps. When something is u
 2. State your plan in 3 to 6 lines: files to create or change, and why.
 3. Implement only that step. Keep the change small.
 4. Test it (automated test where the phase says so, otherwise a documented manual check).
-5. Report what you did: files touched, how you tested, anything the owner must do (env vars, accounts).
-6. Update `PROGRESS.md` (tick the step, add notes or blockers).
-7. Suggest one commit message. Stop and wait if the step needs the owner's input.
+5. For every new or changed API endpoint, update `postman/Giri-Vastralaya-API.postman_collection.json` in the same task. Keep requests grouped by domain, update request examples and authentication, and add any non-secret collection variables needed to run the request.
+6. Validate the collection JSON after changing it. Never store real passwords, reset tokens, access tokens, refresh tokens, API keys, or `.env` values in it.
+7. Report what you did: files touched, how you tested, anything the owner must do (env vars, accounts).
+8. Update `PROGRESS.md` (tick the step, add notes or blockers).
+9. Suggest one commit message. Stop and wait if the step needs the owner's input.
 
 ## 3. Hard Rules (Never Break)
 
@@ -93,6 +95,7 @@ You do not invent features, change decisions, or skip steps. When something is u
 - Critical flows need automated tests from Phase B-4 onward: auth, cart and price calculation, order creation, payment webhook, stock atomicity, idempotency.
 - Test mode keys only (Razorpay test, staging database). Never touch production data.
 - A step is not done until its test or manual check has been run and reported.
+- The committed Postman collection is kept current for every implemented endpoint; organize it by feature folder and keep credentials as empty variables only.
 
 ## 7. Definition of Done (Per Step)
 
