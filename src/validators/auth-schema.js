@@ -54,3 +54,14 @@ export const resendVerificationRequestSchema = z.object({
   query: emptyObject,
 });
 
+export const googleLoginRequestSchema = z.object({
+  body: z
+    .object({
+      idToken: z.string().trim().min(1, 'Google ID token is required'),
+    })
+    .strict(),
+  params: emptyObject,
+  query: emptyObject,
+});
+
+

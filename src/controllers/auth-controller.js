@@ -3,6 +3,7 @@ import { clearRefreshTokenCookie, setRefreshTokenCookie } from '../utils/refresh
 import {
   requestPasswordReset,
   loginUser,
+  loginWithGoogle,
   logoutUserSession,
   refreshUserSession,
   registerUser,
@@ -110,4 +111,23 @@ export const resendVerification = async (request, response) => {
     data: null,
   });
 };
+
+export const googleLogin = async (request, response) => {
+  const session = await loginWithGoogle({
+    idToken: request.body.idToken,
+    deviceInfo: getDeviceInfo(request),
+  });
+
+  setRefreshTokenCookie(response, session.refreshToken);
+
+  response.status(200).json({
+    success: true,
+    message: 'Google login successful',
+    data: {
+      accessToken: session.accessToken,
+      user: session.user,
+    },
+  });
+};
+
 

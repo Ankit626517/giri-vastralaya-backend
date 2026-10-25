@@ -50,11 +50,27 @@ export const getEmailUsername = () => getRequiredEnv('EMAIL_USERNAME');
 
 export const getEmailPassword = () => getRequiredEnv('EMAIL_PASSWORD');
 
-export const getEmailFrom = () => getRequiredEnv('EMAIL_FROM');
+export const DEFAULT_STORE_NAME = 'Giri Vastralaya';
+
+export const getStoreName = () => process.env.STORE_NAME?.trim() || DEFAULT_STORE_NAME;
+
+export const getEmailFrom = () => {
+  const from = getRequiredEnv('EMAIL_FROM').trim();
+  const storeName = getStoreName();
+
+  if (from.includes('<') && from.includes('>')) {
+    return from;
+  }
+
+  return `"${storeName}" <${from}>`;
+};
 
 export const getPasswordResetExpiresInMilliseconds = () =>
   getPositiveIntegerEnv('PASSWORD_RESET_EXPIRES_IN_MINUTES') * 60 * 1000;
 
 export const getEmailVerificationExpiresInMilliseconds = () =>
   getPositiveIntegerEnv('EMAIL_VERIFICATION_EXPIRES_IN_HOURS') * 60 * 60 * 1000;
+
+export const getGoogleClientId = () => getRequiredEnv('GOOGLE_CLIENT_ID');
+
 

@@ -291,3 +291,20 @@ test('profile GET /api/v1/users/me exposes emailVerified flag', async () => {
 
   assert.equal(verifiedProfileResponse.body.data.user.emailVerified, true);
 });
+
+test('store name constant defaults to Giri Vastralaya and formats EMAIL_FROM with display name', async () => {
+  const { DEFAULT_STORE_NAME, getEmailFrom, getStoreName } = await import('../../src/config/env.js');
+
+  assert.equal(DEFAULT_STORE_NAME, 'Giri Vastralaya');
+  assert.equal(getStoreName(), 'Giri Vastralaya');
+
+  process.env.EMAIL_FROM = 'authenticated-real@gmail.com';
+  assert.equal(getEmailFrom(), '"Giri Vastralaya" <authenticated-real@gmail.com>');
+
+  process.env.EMAIL_FROM = '"Giri Vastralaya" <authenticated-real@gmail.com>';
+  assert.equal(getEmailFrom(), '"Giri Vastralaya" <authenticated-real@gmail.com>');
+
+  process.env.STORE_NAME = 'Giri Vastralaya';
+  assert.equal(getStoreName(), 'Giri Vastralaya');
+});
+

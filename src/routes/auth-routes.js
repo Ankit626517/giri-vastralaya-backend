@@ -2,6 +2,7 @@ import { Router } from 'express';
 
 import {
   forgotPassword,
+  googleLogin,
   login,
   logout,
   refresh,
@@ -16,6 +17,7 @@ import { validate } from '../middlewares/validation-middleware.js';
 import {
   emptyAuthRequestSchema,
   forgotPasswordRequestSchema,
+  googleLoginRequestSchema,
   loginRequestSchema,
   registerRequestSchema,
   resendVerificationRequestSchema,
@@ -28,6 +30,7 @@ const router = Router();
 router.post('/register', authRateLimitMiddleware, validate(registerRequestSchema), asyncHandler(register));
 
 router.post('/login', authRateLimitMiddleware, validate(loginRequestSchema), asyncHandler(login));
+router.post('/google', authRateLimitMiddleware, validate(googleLoginRequestSchema), asyncHandler(googleLogin));
 router.post('/refresh', validate(emptyAuthRequestSchema), asyncHandler(refresh));
 router.post('/logout', validate(emptyAuthRequestSchema), asyncHandler(logout));
 router.post(

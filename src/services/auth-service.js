@@ -9,6 +9,7 @@ import { AppError } from '../utils/app-error.js';
 import Session from '../models/session-model.js';
 import User from '../models/user-model.js';
 import emailService from './email-service.js';
+import googleAuthService from './google-auth-service.js';
 import logger from '../utils/logger.js';
 import {
   createAccessToken,
@@ -290,4 +291,73 @@ export const resendVerificationEmail = async (email) => {
     });
   }
 };
+
+export const loginWithGoogle = async ({ idToken, deviceInfo }) => {
+  const googleProfile = await googleAuthService.verifyGoogleIdToken(idToken);
+
+  let user = await User.findOne({ email: googleProfile.email, isDeleted: false }).select(
+    '+password +googleId',
+  );
+
+  let isNewUser = false;
+  let isUntrustedAccountCleared = false;
+
+  if (user) {
+    if (user.blocked) {
+      throw new AppError('Your account has been blocked', 403, 'ACCOUNT_BLOCKED');
+    }
+
+    if (!user.emailVerified) {
+      user.password = undefined;
+      user.emailVerificationTokenHash = undefined;
+      user.emailVerificationExpiresAt = undefined;
+      user.emailVerified = true;
+      user.googleId = googleProfile.googleId;
+      await user.save({ validateBeforeSave: false });
+      await Session.updateMany({ user: user.id, revoked: false }, { $set: { revoked: true } });
+      isUntrustedAccountCleared = true;
+    } else {
+      if (user.googleId && user.googleId !== googleProfile.googleId) {
+        throw new AppError(
+          'This email is already associated with a different Google account',
+          409,
+          'GOOGLE_ACCOUNT_MISMATCH',
+        );
+      }
+
+      if (!user.googleId) {
+        user.googleId = googleProfile.googleId;
+        await user.save({ validateBeforeSave: false });
+      }
+    }
+  } else {
+    isNewUser = true;
+    user = await User.create({
+      name: googleProfile.name,
+      email: googleProfile.email,
+      googleId: googleProfile.googleId,
+      emailVerified: true,
+    });
+  }
+
+  if (isNewUser || isUntrustedAccountCleared) {
+    try {
+      await emailService.sendWelcomeEmail({ recipient: user.email, name: user.name });
+    } catch {
+      logger.error({
+        code: 'WELCOME_EMAIL_SEND_FAILED',
+        message: 'Welcome email could not be sent after Google login',
+      });
+    }
+  }
+
+  const refreshToken = await createSession(user, deviceInfo);
+
+  return {
+    accessToken: createAccessToken(user),
+    refreshToken,
+    user: toPublicUser(user),
+  };
+};
+
 
