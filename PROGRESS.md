@@ -6,10 +6,10 @@ No dates or deadlines here. Order and status only.
 ## Current Position
 
 - **Current phase:** B-1 (Foundation + Auth + Storage setup)
-- **Current chunk:** C1.1 (server skeleton, database connection, error handling)
-- **Chunks done:** C0.1 (owner confirmed)
-- **Current step:** C1.1 ready for owner review and manual checks
-- **Last completed step:** C0.1 (owner confirmed by starting C1.1)
+- **Current chunk:** C1.2 (security middleware, logging, validation)
+- **Chunks done:** C0.1, C1.1 (owner confirmed)
+- **Current step:** C1.2 ready for owner review and manual checks
+- **Last completed step:** C1.1 (owner confirmed)
 - **Blocked on:** nothing
 
 ## Phase Status
@@ -47,6 +47,7 @@ Format: `Phase / Step number: short result. Tested how. Notes.`
 
 - B-0 / C0.1 setup: renamed the unborn default branch to `main`; added ignore rules for environment files, dependencies, and logs; added names-only `.env.example`; prepared the owner account/key checklist. Verified by inspecting Git ignore results and the example file. Owner confirmed this chunk.
 - B-1 / C1.1 foundation: pinned Express to `4.22.3`; added the Express application skeleton, versioned health route, MongoDB-before-listening startup path, shared async wrapper, and standard global error responses. Node built-in tests pass for the health and unknown-route responses. A deliberately unreachable MongoDB URI prevents startup as required. Awaiting owner manual checks and confirmation.
+- B-1 / C1.2 security, logging, validation: added Helmet, origin-whitelisted CORS, global rate limiting, NoSQL query sanitizing, HPP protection, Winston/Morgan request and error logs, and reusable Zod validation middleware. Node built-in tests pass for health, validation errors, CORS allow/block behavior, rate limiting, and log-file creation. Awaiting owner manual checks and confirmation.
 
 ## Blockers
 
@@ -60,4 +61,4 @@ Format: `Phase / Step number: short result. Tested how. Notes.`
 
 Things only the owner can do (create accounts, add keys to `.env`, confirm decisions).
 
-- Add valid `PORT` and `MONGODB_URI` values to `Backend/.env`, then complete the C1.1 manual checks.
+- Set `CLIENT_URL`, `ADMIN_URL`, `RATE_LIMIT_WINDOW_MS`, and `RATE_LIMIT_MAX_REQUESTS` in `Backend/.env`, then complete the C1.2 manual checks.
