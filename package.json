@@ -8,9 +8,9 @@
     "doc": "docs"
   },
   "scripts": {
-    "dev": "nodemon src/server/server.js",
+    "dev": "node --watch src/server/server.js",
     "start": "node src/server/server.js",
-    "test": "node tests/app/health-route.test.js"
+    "test": "node --test"
   },
   "keywords": [],
   "author": "",
@@ -22,7 +22,7 @@
     "cookie-parser": "^1.4.7",
     "cors": "^2.8.6",
     "dotenv": "^18.0.9",
-    "express": "^5.3.0",
+    "express": "4.22.3",
     "express-mongo-sanitize": "^2.2.0",
     "express-rate-limit": "^8.7.1",
     "google-auth-library": "^11.3.1",
