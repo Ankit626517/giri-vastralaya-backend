@@ -23,3 +23,9 @@ export const loginRequestSchema = z.object({
   params: emptyObject,
   query: emptyObject,
 });
+
+export const emptyAuthRequestSchema = z.object({
+  body: emptyObject,
+  params: emptyObject,
+  query: emptyObject,
+});

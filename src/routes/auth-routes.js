@@ -1,10 +1,14 @@
 import { Router } from 'express';
 
-import { login, register } from '../controllers/auth-controller.js';
+import { login, logout, refresh, register } from '../controllers/auth-controller.js';
 import { asyncHandler } from '../utils/async-handler.js';
 import { authRateLimitMiddleware } from '../middlewares/security-middleware.js';
 import { validate } from '../middlewares/validation-middleware.js';
-import { loginRequestSchema, registerRequestSchema } from '../validators/auth-schema.js';
+import {
+  emptyAuthRequestSchema,
+  loginRequestSchema,
+  registerRequestSchema,
+} from '../validators/auth-schema.js';
 
 const router = Router();
 
@@ -69,5 +73,35 @@ router.post('/register', authRateLimitMiddleware, validate(registerRequestSchema
  *         description: Too many authentication attempts.
  */
 router.post('/login', authRateLimitMiddleware, validate(loginRequestSchema), asyncHandler(login));
+
+/**
+ * @openapi
+ * /api/v1/auth/refresh:
+ *   post:
+ *     summary: Refresh an expired access token
+ *     description: Reads and rotates the httpOnly refresh-token cookie, then returns a new access token.
+ *     responses:
+ *       200:
+ *         description: Access token refreshed and refresh cookie rotated.
+ *       400:
+ *         description: The request body, parameters, or query are invalid.
+ *       401:
+ *         description: Refresh token is missing, invalid, expired, or revoked.
+ */
+router.post('/refresh', validate(emptyAuthRequestSchema), asyncHandler(refresh));
+
+/**
+ * @openapi
+ * /api/v1/auth/logout:
+ *   post:
+ *     summary: Log out from the current device
+ *     description: Revokes the current refresh-token session when present and clears its cookie.
+ *     responses:
+ *       200:
+ *         description: Logout completed and the refresh cookie was cleared.
+ *       400:
+ *         description: The request body, parameters, or query are invalid.
+ */
+router.post('/logout', validate(emptyAuthRequestSchema), asyncHandler(logout));
 
 export default router;

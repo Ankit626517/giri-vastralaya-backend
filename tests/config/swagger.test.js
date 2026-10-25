@@ -8,5 +8,7 @@ test('Swagger specification includes the implemented versioned routes', () => {
   assert.ok(swaggerSpec.paths['/api/v1/health']);
   assert.ok(swaggerSpec.paths['/api/v1/auth/register']);
   assert.ok(swaggerSpec.paths['/api/v1/auth/login']);
+  assert.ok(swaggerSpec.paths['/api/v1/auth/refresh']);
+  assert.ok(swaggerSpec.paths['/api/v1/auth/logout']);
   assert.equal(swaggerSpec.servers[0].url, '/');
 });

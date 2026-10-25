@@ -9,26 +9,32 @@ process.env.AUTH_RATE_LIMIT_WINDOW_MS = '60000';
 process.env.CLIENT_URL = 'http://client.example.test';
 process.env.JWT_ACCESS_EXPIRES_IN = '15m';
 process.env.JWT_ACCESS_SECRET = 'test-access-secret';
+process.env.JWT_REFRESH_EXPIRES_IN = '7d';
+process.env.JWT_REFRESH_SECRET = 'test-refresh-secret';
+process.env.NODE_ENV = 'test';
 process.env.RATE_LIMIT_MAX_REQUESTS = '100';
 process.env.RATE_LIMIT_WINDOW_MS = '60000';
 
 const { default: app } = await import('../../src/app/app.js');
+const { default: Session } = await import('../../src/models/session-model.js');
 const { default: User } = await import('../../src/models/user-model.js');
 
 const originalCreate = User.create;
 const originalFindOne = User.findOne;
+const originalSessionCreate = Session.create;
 
 const testUser = {
   id: 'user-id-123',
   name: 'Asha Sharma',
   email: 'asha@example.com',
-  role: 'customer',
+  role: 'user',
   emailVerified: false,
 };
 
 test.after(() => {
   User.create = originalCreate;
   User.findOne = originalFindOne;
+  Session.create = originalSessionCreate;
 });
 
 test('POST /api/v1/auth/register creates a user without exposing a password', async () => {
@@ -66,6 +72,7 @@ test('POST /api/v1/auth/register rejects a duplicate email', async () => {
 });
 
 test('POST /api/v1/auth/login returns an access token and no password', async () => {
+  Session.create = async () => null;
   User.findOne = () => ({
     select: async () => ({ ...testUser, password: 'hash', comparePassword: async () => true }),
   });
