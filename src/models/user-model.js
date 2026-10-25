@@ -11,6 +11,8 @@ const userSchema = new Schema(
     password: { type: String, required: true, select: false },
     passwordResetTokenHash: { type: String, select: false },
     passwordResetExpiresAt: { type: Date, select: false },
+    emailVerificationTokenHash: { type: String, select: false },
+    emailVerificationExpiresAt: { type: Date, select: false },
     role: { type: String, default: 'user' },
     avatarKey: { type: String, trim: true },
     addresses: { type: [Schema.Types.Mixed], default: [] },

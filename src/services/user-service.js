@@ -9,6 +9,7 @@ const toProfileUser = (user) => ({
   phone: user.phone,
   avatarKey: user.avatarKey,
   bodyMeasurements: user.bodyMeasurements,
+  emailVerified: user.emailVerified,
 });
 
 export const getProfile = (user) => toProfileUser(user);

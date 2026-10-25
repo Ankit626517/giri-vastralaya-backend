@@ -6,10 +6,10 @@ No dates or deadlines here. Order and status only.
 ## Current Position
 
 - **Current phase:** B-1 (Foundation + Auth + Storage setup)
-- **Current chunk:** C1.5 (Password reset, profile, password change)
-- **Chunks done:** C0.1, C1.1, C1.2, C1.3, C1.4 (owner confirmed)
-- **Current step:** C1.5 ready for owner review and manual checks
-- **Last completed step:** C1.4 (owner confirmed)
+- **Current chunk:** C1.6 (Email service templates, email verification, welcome email)
+- **Chunks done:** C0.1, C1.1, C1.2, C1.3, C1.4, C1.5 (owner confirmed)
+- **Current step:** C1.6 ready for owner review and manual checks
+- **Last completed step:** C1.5 (owner confirmed)
 - **Blocked on:** nothing
 
 ## Phase Status
@@ -52,8 +52,9 @@ Format: `Phase / Step number: short result. Tested how. Notes.`
 - B-1 / C1.3 authentication basics: added the documented User model with password hashing, soft delete, lock fields, and safe serialization; added validated register and login APIs; added stricter auth-only rate limiting. Login returns an access token, while refresh-token sessions remain in C1.4. Node built-in tests pass for registration, validation, duplicate email, login, generic credential failures, auth limiting, and password hashing. Owner confirmed this chunk.
 - B-1 / C1.4 refresh sessions and authorization: added the documented Session model with only a refresh-token hash, device information, expiry, and revocation state; login now sets the refresh token in a same-site, httpOnly cookie (secure in production). Refresh rotates that token and returns a new access token; logout revokes its session and clears the cookie. Added access-token protection, `user`/`admin` authorization, and test-only routes gated to `NODE_ENV=test`. Node built-in tests pass for token hashing, rotation, revocation, validation, protected and admin access, blocked-user rejection, and all earlier behavior. Owner confirmed this chunk.
 - B-1 / owner change: removed the early Swagger exception completely. There is no Swagger runtime route, configuration, environment variable, CORS allowance, package dependency, lockfile entry, or test remaining before its planned B-6 implementation.
-- B-1 / C1.5 password and profile: added minimal SMTP password-reset email delivery, hashed and expiring single-use reset tokens, strict forgot-password limiting, protected profile read/update, and authenticated password change. Reset and password change revoke all active refresh sessions. Email sending is mocked in automated tests. Awaiting owner manual checks and confirmation.
+- B-1 / C1.5 password and profile: added minimal SMTP password-reset email delivery, hashed and expiring single-use reset tokens, strict forgot-password limiting, protected profile read/update, and authenticated password change. Reset and password change revoke all active refresh sessions. Email sending is mocked in automated tests. Automated tests also confirm reset tokens and reset URLs never appear in application error or request logs. Owner confirmed this chunk.
 - B-1 / workflow: added the source-maintained, folder-organized Postman collection for all implemented endpoints and made its update/validation a required step in `AGENTS.md` and `CHUNKS.md` for every future API change.
+- B-1 / C1.6 email verification & welcome: extended the email service with verification and welcome templates (reset template preserved); registration now generates a hashed, time-limited verification token and sends a verification link, gracefully continuing and safely logging without exposing tokens if email dispatch fails; added single-use verify email API which marks the account verified and triggers a welcome email; added generic-response resend verification API with strict rate limiting; unverified users can still log in; exposed `emailVerified` on `GET /users/me`; created reusable `requireEmailVerified` middleware with unit tests. Automated tests mock email transport and verify tokens never appear in logs. Awaiting owner manual checks and confirmation.
 
 ## Blockers
 
@@ -67,4 +68,5 @@ Format: `Phase / Step number: short result. Tested how. Notes.`
 
 Things only the owner can do (create accounts, add keys to `.env`, confirm decisions).
 
-- Set `JWT_ACCESS_SECRET`, `JWT_ACCESS_EXPIRES_IN`, `JWT_REFRESH_SECRET`, `JWT_REFRESH_EXPIRES_IN`, `PASSWORD_RESET_EXPIRES_IN_MINUTES`, `AUTH_RATE_LIMIT_WINDOW_MS`, `AUTH_RATE_LIMIT_MAX_REQUESTS`, `EMAIL_PROVIDER`, `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_USERNAME`, `EMAIL_PASSWORD`, `EMAIL_FROM`, and `CLIENT_URL` in `Backend/.env` before the real reset-email check.
+- Set `JWT_ACCESS_SECRET`, `JWT_ACCESS_EXPIRES_IN`, `JWT_REFRESH_SECRET`, `JWT_REFRESH_EXPIRES_IN`, `PASSWORD_RESET_EXPIRES_IN_MINUTES`, `EMAIL_VERIFICATION_EXPIRES_IN_HOURS`, `AUTH_RATE_LIMIT_WINDOW_MS`, `AUTH_RATE_LIMIT_MAX_REQUESTS`, `EMAIL_PROVIDER`, `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_USERNAME`, `EMAIL_PASSWORD`, `EMAIL_FROM`, and `CLIENT_URL` in `Backend/.env` before running real email checks.
+

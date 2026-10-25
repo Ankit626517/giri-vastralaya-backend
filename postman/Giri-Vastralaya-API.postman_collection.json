@@ -20,6 +20,11 @@
       "key": "resetToken",
       "value": "",
       "type": "string"
+    },
+    {
+      "key": "verificationToken",
+      "value": "",
+      "type": "string"
     }
   ],
   "item": [
@@ -166,6 +171,41 @@
       ]
     },
     {
+      "name": "Email Verification",
+      "item": [
+        {
+          "name": "Verify Email",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/auth/verify-email/{{verificationToken}}"
+          }
+        },
+        {
+          "name": "Resend Verification Email",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"example.user@example.test\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/auth/resend-verification"
+          }
+        }
+      ]
+    },
+    {
       "name": "Profile",
       "auth": {
         "type": "bearer",
@@ -260,6 +300,14 @@
             "method": "GET",
             "header": [],
             "url": "{{baseUrl}}/api/v1/test/admin"
+          }
+        },
+        {
+          "name": "Verified-only Route Check",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/test/verified-only"
           }
         }
       ]

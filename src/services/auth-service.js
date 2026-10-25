@@ -1,6 +1,10 @@
 import crypto from 'node:crypto';
 
-import { getClientUrl, getPasswordResetExpiresInMilliseconds } from '../config/env.js';
+import {
+  getClientUrl,
+  getEmailVerificationExpiresInMilliseconds,
+  getPasswordResetExpiresInMilliseconds,
+} from '../config/env.js';
 import { AppError } from '../utils/app-error.js';
 import Session from '../models/session-model.js';
 import User from '../models/user-model.js';
@@ -29,10 +33,23 @@ export const registerUser = async ({ name, email, password, phone }) => {
     throw new AppError('An account already exists for this email', 409, 'EMAIL_ALREADY_EXISTS');
   }
 
-  try {
-    const user = await User.create({ name, email, password, phone });
+  const verificationToken = crypto.randomBytes(32).toString('hex');
+  const emailVerificationTokenHash = hashToken(verificationToken);
+  const emailVerificationExpiresAt = new Date(
+    Date.now() + getEmailVerificationExpiresInMilliseconds(),
+  );
 
-    return toPublicUser(user);
+  let user;
+
+  try {
+    user = await User.create({
+      name,
+      email,
+      password,
+      phone,
+      emailVerificationTokenHash,
+      emailVerificationExpiresAt,
+    });
   } catch (error) {
     if (error.code === 11000) {
       throw new AppError('An account already exists for this email', 409, 'EMAIL_ALREADY_EXISTS');
@@ -40,6 +57,18 @@ export const registerUser = async ({ name, email, password, phone }) => {
 
     throw error;
   }
+
+  try {
+    const verificationUrl = new URL(`/verify-email/${verificationToken}`, getClientUrl()).toString();
+    await emailService.sendVerificationEmail({ recipient: user.email, verificationUrl });
+  } catch {
+    logger.error({
+      code: 'EMAIL_VERIFICATION_SEND_FAILED',
+      message: 'Email verification link could not be sent during registration',
+    });
+  }
+
+  return toPublicUser(user);
 };
 
 const createSession = async (user, deviceInfo) => {
@@ -195,3 +224,70 @@ export const resetPassword = async ({ resetToken, password }) => {
   await user.save();
   await Session.updateMany({ user: user.id, revoked: false }, { $set: { revoked: true } });
 };
+
+export const verifyEmail = async (token) => {
+  const user = await User.findOne({
+    emailVerificationTokenHash: hashToken(token),
+    emailVerificationExpiresAt: { $gt: new Date() },
+    isDeleted: false,
+  }).select('+emailVerificationTokenHash +emailVerificationExpiresAt');
+
+  if (!user || user.blocked) {
+    throw new AppError(
+      'Email verification link is invalid or expired',
+      400,
+      'INVALID_OR_EXPIRED_VERIFICATION_TOKEN',
+    );
+  }
+
+  user.emailVerified = true;
+  user.emailVerificationTokenHash = undefined;
+  user.emailVerificationExpiresAt = undefined;
+  await user.save({ validateBeforeSave: false });
+
+  try {
+    await emailService.sendWelcomeEmail({ recipient: user.email, name: user.name });
+  } catch {
+    logger.error({
+      code: 'WELCOME_EMAIL_SEND_FAILED',
+      message: 'Welcome email could not be sent after email verification',
+    });
+  }
+};
+
+export const resendVerificationEmail = async (email) => {
+  const user = await User.findOne({ email, isDeleted: false }).select(
+    '+emailVerificationTokenHash +emailVerificationExpiresAt',
+  );
+
+  if (!user || user.blocked || user.emailVerified) {
+    return;
+  }
+
+  try {
+    const verificationToken = crypto.randomBytes(32).toString('hex');
+    user.emailVerificationTokenHash = hashToken(verificationToken);
+    user.emailVerificationExpiresAt = new Date(
+      Date.now() + getEmailVerificationExpiresInMilliseconds(),
+    );
+    await user.save({ validateBeforeSave: false });
+
+    const verificationUrl = new URL(`/verify-email/${verificationToken}`, getClientUrl()).toString();
+    await emailService.sendVerificationEmail({ recipient: user.email, verificationUrl });
+  } catch {
+    user.emailVerificationTokenHash = undefined;
+    user.emailVerificationExpiresAt = undefined;
+
+    try {
+      await user.save({ validateBeforeSave: false });
+    } catch {
+      // Ignored
+    }
+
+    logger.error({
+      code: 'RESEND_EMAIL_VERIFICATION_FAILED',
+      message: 'Email verification link could not be resent',
+    });
+  }
+};
+

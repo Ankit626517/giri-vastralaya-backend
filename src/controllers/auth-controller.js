@@ -6,7 +6,9 @@ import {
   logoutUserSession,
   refreshUserSession,
   registerUser,
+  resendVerificationEmail,
   resetPassword,
+  verifyEmail,
 } from '../services/auth-service.js';
 
 const getDeviceInfo = (request) => ({
@@ -88,3 +90,24 @@ export const resetForgottenPassword = async (request, response) => {
     data: null,
   });
 };
+
+export const verify = async (request, response) => {
+  await verifyEmail(request.params.token);
+
+  response.status(200).json({
+    success: true,
+    message: 'Email verified successfully',
+    data: null,
+  });
+};
+
+export const resendVerification = async (request, response) => {
+  await resendVerificationEmail(request.body.email);
+
+  response.status(200).json({
+    success: true,
+    message: 'If an unverified account exists for that email, a verification link has been sent',
+    data: null,
+  });
+};
+

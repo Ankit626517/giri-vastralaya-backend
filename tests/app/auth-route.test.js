@@ -12,16 +12,19 @@ process.env.JWT_ACCESS_SECRET = 'test-access-secret';
 process.env.JWT_REFRESH_EXPIRES_IN = '7d';
 process.env.JWT_REFRESH_SECRET = 'test-refresh-secret';
 process.env.NODE_ENV = 'test';
+process.env.EMAIL_VERIFICATION_EXPIRES_IN_HOURS = '24';
 process.env.RATE_LIMIT_MAX_REQUESTS = '100';
 process.env.RATE_LIMIT_WINDOW_MS = '60000';
 
 const { default: app } = await import('../../src/app/app.js');
+const { default: emailService } = await import('../../src/services/email-service.js');
 const { default: Session } = await import('../../src/models/session-model.js');
 const { default: User } = await import('../../src/models/user-model.js');
 
 const originalCreate = User.create;
 const originalFindOne = User.findOne;
 const originalSessionCreate = Session.create;
+const originalSendVerificationEmail = emailService.sendVerificationEmail;
 
 const testUser = {
   id: 'user-id-123',
@@ -31,10 +34,13 @@ const testUser = {
   emailVerified: false,
 };
 
+emailService.sendVerificationEmail = async () => {};
+
 test.after(() => {
   User.create = originalCreate;
   User.findOne = originalFindOne;
   Session.create = originalSessionCreate;
+  emailService.sendVerificationEmail = originalSendVerificationEmail;
 });
 
 test('POST /api/v1/auth/register creates a user without exposing a password', async () => {

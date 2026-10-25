@@ -6,7 +6,9 @@ import {
   logout,
   refresh,
   register,
+  resendVerification,
   resetForgottenPassword,
+  verify,
 } from '../controllers/auth-controller.js';
 import { asyncHandler } from '../utils/async-handler.js';
 import { authRateLimitMiddleware } from '../middlewares/security-middleware.js';
@@ -16,7 +18,9 @@ import {
   forgotPasswordRequestSchema,
   loginRequestSchema,
   registerRequestSchema,
+  resendVerificationRequestSchema,
   resetPasswordRequestSchema,
+  verifyEmailRequestSchema,
 } from '../validators/auth-schema.js';
 
 const router = Router();
@@ -33,5 +37,12 @@ router.post(
   asyncHandler(forgotPassword),
 );
 router.patch('/reset-password/:token', validate(resetPasswordRequestSchema), asyncHandler(resetForgottenPassword));
+router.post(
+  '/resend-verification',
+  authRateLimitMiddleware,
+  validate(resendVerificationRequestSchema),
+  asyncHandler(resendVerification),
+);
+router.post('/verify-email/:token', validate(verifyEmailRequestSchema), asyncHandler(verify));
 
 export default router;

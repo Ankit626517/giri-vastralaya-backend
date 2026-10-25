@@ -54,3 +54,7 @@ export const getEmailFrom = () => getRequiredEnv('EMAIL_FROM');
 
 export const getPasswordResetExpiresInMilliseconds = () =>
   getPositiveIntegerEnv('PASSWORD_RESET_EXPIRES_IN_MINUTES') * 60 * 1000;
+
+export const getEmailVerificationExpiresInMilliseconds = () =>
+  getPositiveIntegerEnv('EMAIL_VERIFICATION_EXPIRES_IN_HOURS') * 60 * 60 * 1000;
+

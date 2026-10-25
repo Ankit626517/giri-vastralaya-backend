@@ -13,6 +13,7 @@ process.env.JWT_REFRESH_EXPIRES_IN = '7d';
 process.env.JWT_REFRESH_SECRET = 'test-refresh-secret';
 process.env.NODE_ENV = 'test';
 process.env.PASSWORD_RESET_EXPIRES_IN_MINUTES = '15';
+process.env.EMAIL_VERIFICATION_EXPIRES_IN_HOURS = '24';
 process.env.RATE_LIMIT_MAX_REQUESTS = '100';
 process.env.RATE_LIMIT_WINDOW_MS = '60000';
 
@@ -20,15 +21,19 @@ const { default: app } = await import('../../src/app/app.js');
 const { default: emailService } = await import('../../src/services/email-service.js');
 const { default: Session } = await import('../../src/models/session-model.js');
 const { default: User } = await import('../../src/models/user-model.js');
+const { default: logger } = await import('../../src/utils/logger.js');
 const { createAccessToken } = await import('../../src/utils/token.js');
 
 const originalEmailSender = emailService.sendPasswordResetEmail;
+const originalLoggerError = logger.error;
 const originalSessionUpdateMany = Session.updateMany;
+
 const originalUserFindOne = User.findOne;
 const originalUserFindOneAndUpdate = User.findOneAndUpdate;
 
 let emailMessages;
 let sessionRevocations;
+let loggedErrors;
 let user;
 
 const queryResult = (value) => ({
@@ -39,6 +44,7 @@ const queryResult = (value) => ({
 const configureModelDoubles = () => {
   emailMessages = [];
   sessionRevocations = [];
+  loggedErrors = [];
   user = {
     _id: 'user-id-123',
     id: 'user-id-123',
@@ -56,6 +62,10 @@ const configureModelDoubles = () => {
     save: async () => user,
   };
 
+  logger.error = (entry) => {
+    loggedErrors.push(entry);
+    return logger;
+  };
   emailService.sendPasswordResetEmail = async (message) => {
     emailMessages.push(message);
   };
@@ -99,6 +109,7 @@ test.beforeEach(configureModelDoubles);
 
 test.after(() => {
   emailService.sendPasswordResetEmail = originalEmailSender;
+  logger.error = originalLoggerError;
   Session.updateMany = originalSessionUpdateMany;
   User.findOne = originalUserFindOne;
   User.findOneAndUpdate = originalUserFindOneAndUpdate;
@@ -118,9 +129,10 @@ test('forgot password hides account existence and emails only a hashed, expiring
   assert.match(resetToken, /^[a-f0-9]{64}$/);
   assert.notEqual(user.passwordResetTokenHash, resetToken);
   assert.equal(user.passwordResetExpiresAt > new Date(), true);
+  assert.equal(loggedErrors.length, 0);
 });
 
-test('forgot password keeps its generic response when reset email delivery fails', async () => {
+test('forgot password keeps its generic response when reset email delivery fails and never logs tokens', async () => {
   emailService.sendPasswordResetEmail = async () => {
     throw new Error('SMTP unavailable');
   };
@@ -137,6 +149,10 @@ test('forgot password keeps its generic response when reset email delivery fails
   assert.deepEqual(existingUserResponse.body, unknownUserResponse.body);
   assert.equal(user.passwordResetTokenHash, undefined);
   assert.equal(user.passwordResetExpiresAt, undefined);
+  assert.equal(loggedErrors.length, 1);
+  assert.equal(loggedErrors[0].code, 'PASSWORD_RESET_EMAIL_FAILED');
+  assert.equal(JSON.stringify(loggedErrors[0]).includes('token'), false);
+  assert.equal(JSON.stringify(loggedErrors[0]).includes('http'), false);
 });
 
 test('reset password validates input, consumes the reset token, and revokes all sessions', async () => {
@@ -177,6 +193,7 @@ test('profile endpoints expose and update only safe fields and require authentic
     .expect(200);
 
   assert.equal(profileResponse.body.data.user.email, user.email);
+  assert.equal(profileResponse.body.data.user.emailVerified, false);
   assert.equal('role' in profileResponse.body.data.user, false);
   assert.equal('password' in profileResponse.body.data.user, false);
 
@@ -197,6 +214,7 @@ test('profile endpoints expose and update only safe fields and require authentic
     .expect(200);
 
   assert.equal(updateResponse.body.data.user.name, 'Asha Verma');
+  assert.equal(updateResponse.body.data.user.emailVerified, false);
   assert.equal(updateResponse.body.data.user.bodyMeasurements.height, 166);
   assert.equal('role' in updateResponse.body.data.user, false);
 });

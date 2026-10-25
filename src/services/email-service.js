@@ -32,6 +32,33 @@ export const sendPasswordResetEmail = async ({ recipient, resetUrl }) => {
   });
 };
 
-const emailService = { sendPasswordResetEmail };
+export const sendVerificationEmail = async ({ recipient, verificationUrl }) => {
+  await createTransport().sendMail({
+    from: getEmailFrom(),
+    to: recipient,
+    subject: 'Verify your email address - Giri Vastralaya',
+    text: `Welcome to Giri Vastralaya! Please verify your email address using this link: ${verificationUrl}`,
+    html: `<p>Welcome to Giri Vastralaya!</p><p>Please verify your email address by clicking the link below:</p><p><a href="${verificationUrl}">Verify Email</a></p>`,
+  });
+};
+
+export const sendWelcomeEmail = async ({ recipient, name }) => {
+  const greeting = name ? `Hello ${name},` : 'Hello,';
+
+  await createTransport().sendMail({
+    from: getEmailFrom(),
+    to: recipient,
+    subject: 'Welcome to Giri Vastralaya',
+    text: `${greeting}\n\nWelcome to Giri Vastralaya! Your email address has been verified. You can now explore our collections and place orders.\n\nHappy shopping!`,
+    html: `<p>${greeting}</p><p>Welcome to Giri Vastralaya! Your email address has been verified. You can now explore our collections and place orders.</p><p>Happy shopping!</p>`,
+  });
+};
+
+const emailService = {
+  sendPasswordResetEmail,
+  sendVerificationEmail,
+  sendWelcomeEmail,
+};
 
 export default emailService;
+

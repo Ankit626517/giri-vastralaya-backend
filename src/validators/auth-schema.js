@@ -41,3 +41,16 @@ export const resetPasswordRequestSchema = z.object({
   params: z.object({ token: z.string().regex(/^[a-f0-9]{64}$/i, 'Invalid reset token') }).strict(),
   query: emptyObject,
 });
+
+export const verifyEmailRequestSchema = z.object({
+  body: emptyObject,
+  params: z.object({ token: z.string().regex(/^[a-f0-9]{64}$/i, 'Invalid verification token') }).strict(),
+  query: emptyObject,
+});
+
+export const resendVerificationRequestSchema = z.object({
+  body: z.object({ email }).strict(),
+  params: emptyObject,
+  query: emptyObject,
+});
+
