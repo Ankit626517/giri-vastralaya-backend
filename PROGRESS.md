@@ -6,10 +6,10 @@ No dates or deadlines here. Order and status only.
 ## Current Position
 
 - **Current phase:** B-1 (Foundation + Auth + Storage setup)
-- **Current chunk:** C1.2 (security middleware, logging, validation)
-- **Chunks done:** C0.1, C1.1 (owner confirmed)
-- **Current step:** C1.2 ready for owner review and manual checks
-- **Last completed step:** C1.1 (owner confirmed)
+- **Current chunk:** C1.3 (User model, register API, login API)
+- **Chunks done:** C0.1, C1.1, C1.2 (owner confirmed)
+- **Current step:** C1.3 ready for owner review and manual checks
+- **Last completed step:** C1.2 (owner confirmed)
 - **Blocked on:** nothing
 
 ## Phase Status
@@ -47,7 +47,9 @@ Format: `Phase / Step number: short result. Tested how. Notes.`
 
 - B-0 / C0.1 setup: renamed the unborn default branch to `main`; added ignore rules for environment files, dependencies, and logs; added names-only `.env.example`; prepared the owner account/key checklist. Verified by inspecting Git ignore results and the example file. Owner confirmed this chunk.
 - B-1 / C1.1 foundation: pinned Express to `4.22.3`; added the Express application skeleton, versioned health route, MongoDB-before-listening startup path, shared async wrapper, and standard global error responses. Node built-in tests pass for the health and unknown-route responses. A deliberately unreachable MongoDB URI prevents startup as required. Awaiting owner manual checks and confirmation.
-- B-1 / C1.2 security, logging, validation: added Helmet, origin-whitelisted CORS, global rate limiting, NoSQL query sanitizing, HPP protection, Winston/Morgan request and error logs, and reusable Zod validation middleware. Node built-in tests pass for health, validation errors, CORS allow/block behavior, rate limiting, and log-file creation. Awaiting owner manual checks and confirmation.
+- B-1 / C1.2 security, logging, validation: added Helmet, origin-whitelisted CORS, global rate limiting, NoSQL query sanitizing, HPP protection, Winston/Morgan request and error logs, and reusable Zod validation middleware. Node built-in tests pass for health, validation errors, CORS allow/block behavior, rate limiting, and log-file creation. Owner confirmed this chunk.
+- B-1 / C1.3 authentication basics: added the documented User model with password hashing, soft delete, lock fields, and safe serialization; added validated register and login APIs; added stricter auth-only rate limiting. Login returns an access token, while refresh-token sessions remain in C1.4. Node built-in tests pass for registration, validation, duplicate email, login, generic credential failures, auth limiting, and password hashing. Awaiting owner manual checks and confirmation.
+- B-1 / approved exception: configured Swagger route discovery for Windows, added documentation for the implemented health and auth routes, mounted `/api-docs` after the existing security and logging middleware, and added `SWAGGER_UI_ORIGIN` to the CORS allow list. Tests confirm the OpenAPI paths, Swagger UI response, and allowed Swagger origin.
 
 ## Blockers
 
@@ -61,4 +63,4 @@ Format: `Phase / Step number: short result. Tested how. Notes.`
 
 Things only the owner can do (create accounts, add keys to `.env`, confirm decisions).
 
-- Set `CLIENT_URL`, `ADMIN_URL`, `RATE_LIMIT_WINDOW_MS`, and `RATE_LIMIT_MAX_REQUESTS` in `Backend/.env`, then complete the C1.2 manual checks.
+- Set `JWT_ACCESS_SECRET`, `JWT_ACCESS_EXPIRES_IN`, `AUTH_RATE_LIMIT_WINDOW_MS`, `AUTH_RATE_LIMIT_MAX_REQUESTS`, and `SWAGGER_UI_ORIGIN` in `Backend/.env`, then complete the C1.3 manual checks.

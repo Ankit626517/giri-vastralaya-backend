@@ -13,7 +13,7 @@ const getPositiveInteger = (name, fallback) => {
 };
 
 const getAllowedOrigins = () =>
-  [process.env.CLIENT_URL, process.env.ADMIN_URL].filter(Boolean);
+  [process.env.CLIENT_URL, process.env.ADMIN_URL, process.env.SWAGGER_UI_ORIGIN].filter(Boolean);
 
 export const corsMiddleware = cors({
   credentials: true,
@@ -33,6 +33,16 @@ export const rateLimitMiddleware = rateLimit({
   windowMs: getPositiveInteger('RATE_LIMIT_WINDOW_MS', 15 * 60 * 1000),
   handler: (_request, _response, next) => {
     next(new AppError('Too many requests, please try again later', 429, 'RATE_LIMITED'));
+  },
+});
+
+export const authRateLimitMiddleware = rateLimit({
+  legacyHeaders: false,
+  limit: getPositiveInteger('AUTH_RATE_LIMIT_MAX_REQUESTS', 10),
+  standardHeaders: 'draft-8',
+  windowMs: getPositiveInteger('AUTH_RATE_LIMIT_WINDOW_MS', 15 * 60 * 1000),
+  handler: (_request, _response, next) => {
+    next(new AppError('Too many authentication attempts, please try again later', 429, 'AUTH_RATE_LIMITED'));
   },
 });
 

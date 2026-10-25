@@ -21,3 +21,7 @@ export const getPort = () => {
 
   return port;
 };
+
+export const getJwtAccessSecret = () => getRequiredEnv('JWT_ACCESS_SECRET');
+
+export const getJwtAccessExpiresIn = () => getRequiredEnv('JWT_ACCESS_EXPIRES_IN');

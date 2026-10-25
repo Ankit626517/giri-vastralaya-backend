@@ -31,6 +31,8 @@ A set of instruction files to give your AI coding agent so it builds the backend
 | Method | Path | Purpose |
 |---|---|---|
 | `GET` | `/api/v1/health` | Confirms that the HTTP application is responsive. |
+| `POST` | `/api/v1/auth/register` | Creates a customer account. |
+| `POST` | `/api/v1/auth/login` | Validates credentials and returns an access token. |
 
 ## First Prompt To Give The Agent
 

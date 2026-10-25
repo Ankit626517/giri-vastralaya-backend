@@ -7,6 +7,7 @@ import request from 'supertest';
 
 process.env.ADMIN_URL = 'http://admin.example.test';
 process.env.CLIENT_URL = 'http://client.example.test';
+process.env.SWAGGER_UI_ORIGIN = 'http://localhost:5000';
 process.env.RATE_LIMIT_MAX_REQUESTS = '10';
 process.env.RATE_LIMIT_WINDOW_MS = '60000';
 
@@ -51,8 +52,16 @@ test('CORS permits configured origins and blocks unconfigured origins', async ()
     .get('/api/v1/health')
     .set('Origin', 'http://untrusted.example.test')
     .expect(403);
+  const swaggerResponse = await request(app)
+    .get('/api/v1/health')
+    .set('Origin', process.env.SWAGGER_UI_ORIGIN)
+    .expect(200);
 
   assert.equal(allowedResponse.headers['access-control-allow-origin'], process.env.CLIENT_URL);
+  assert.equal(
+    swaggerResponse.headers['access-control-allow-origin'],
+    process.env.SWAGGER_UI_ORIGIN,
+  );
   assert.equal(deniedResponse.body.code, 'CORS_ORIGIN_DENIED');
 });
 
