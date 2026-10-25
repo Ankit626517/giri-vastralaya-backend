@@ -93,9 +93,11 @@ test('POST /api/v1/auth/login returns an access token and no password', async ()
 });
 
 test('POST /api/v1/auth/login uses the same error for an unknown email and wrong password', async () => {
+  const requestId = 'req-auth-test-id';
   User.findOne = () => ({ select: async () => null });
   const unknownEmailResponse = await request(app)
     .post('/api/v1/auth/login')
+    .set('X-Request-Id', requestId)
     .send({ email: 'unknown@example.com', password: 'SecurePass123!' })
     .expect(401);
 
@@ -104,6 +106,7 @@ test('POST /api/v1/auth/login uses the same error for an unknown email and wrong
   });
   const wrongPasswordResponse = await request(app)
     .post('/api/v1/auth/login')
+    .set('X-Request-Id', requestId)
     .send({ email: testUser.email, password: 'WrongPass123!' })
     .expect(401);
 

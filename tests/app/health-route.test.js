@@ -35,11 +35,11 @@ test('GET /api/v1/health rejects unexpected query fields with field errors', asy
 test('unknown routes return the standard error response', async () => {
   const notFoundResponse = await request(app).get('/api/v1/unknown').expect(404);
 
-  assert.deepEqual(notFoundResponse.body, {
-    success: false,
-    message: 'Route /api/v1/unknown was not found',
-    code: 'NOT_FOUND',
-  });
+  assert.equal(notFoundResponse.body.success, false);
+  assert.equal(notFoundResponse.body.code, 'NOT_FOUND');
+  assert.equal(notFoundResponse.body.message, 'Route /api/v1/unknown was not found');
+  assert.equal(typeof notFoundResponse.body.requestId, 'string');
+  assert.equal(notFoundResponse.headers['x-request-id'], notFoundResponse.body.requestId);
 });
 
 test('Swagger UI is not mounted', async () => {
@@ -77,11 +77,10 @@ test('rate limiting returns the standard error response after the limit', async 
   }
 
   assert.equal(response.status, 429);
-  assert.deepEqual(response.body, {
-    success: false,
-    message: 'Too many requests, please try again later',
-    code: 'RATE_LIMITED',
-  });
+  assert.equal(response.body.success, false);
+  assert.equal(response.body.code, 'RATE_LIMITED');
+  assert.equal(response.body.message, 'Too many requests, please try again later');
+  assert.equal(typeof response.body.requestId, 'string');
 });
 
 test('request logging writes the combined log file', async () => {

@@ -37,3 +37,16 @@ export const changePasswordRequestSchema = z.object({
   params: emptyObject,
   query: emptyObject,
 });
+
+export const deleteSessionRequestSchema = z.object({
+  body: emptyObject,
+  params: z.object({ id: z.string().trim().min(1, 'Session ID is required') }).strict(),
+  query: emptyObject,
+});
+
+export const emptyUserRequestSchema = z.object({
+  body: emptyObject,
+  params: emptyObject,
+  query: emptyObject,
+});
+

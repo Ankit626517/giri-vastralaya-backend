@@ -25,6 +25,11 @@
       "key": "verificationToken",
       "value": "",
       "type": "string"
+    },
+    {
+      "key": "sessionId",
+      "value": "",
+      "type": "string"
     }
   ],
   "item": [
@@ -304,6 +309,45 @@
               }
             },
             "url": "{{baseUrl}}/api/v1/users/me/password"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Sessions",
+      "auth": {
+        "type": "bearer",
+        "bearer": [
+          {
+            "key": "token",
+            "value": "{{accessToken}}",
+            "type": "string"
+          }
+        ]
+      },
+      "item": [
+        {
+          "name": "List Active Sessions",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/users/me/sessions"
+          }
+        },
+        {
+          "name": "Revoke All Other Sessions",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/users/me/sessions"
+          }
+        },
+        {
+          "name": "Revoke Session by ID",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/users/me/sessions/{{sessionId}}"
           }
         }
       ]

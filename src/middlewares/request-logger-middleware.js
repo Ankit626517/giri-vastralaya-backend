@@ -6,6 +6,7 @@ const requestFormat = (tokens, request, response) => {
   const path = new URL(request.originalUrl, 'http://localhost').pathname;
 
   return [
+    `[${request.id || '-'}]`,
     tokens.method(request, response),
     path,
     tokens.status(request, response),

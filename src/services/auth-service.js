@@ -3,6 +3,8 @@ import crypto from 'node:crypto';
 import {
   getClientUrl,
   getEmailVerificationExpiresInMilliseconds,
+  getLockoutDurationInMilliseconds,
+  getMaxLoginAttempts,
   getPasswordResetExpiresInMilliseconds,
 } from '../config/env.js';
 import { AppError } from '../utils/app-error.js';
@@ -88,10 +90,43 @@ const createSession = async (user, deviceInfo) => {
 const invalidRefreshToken = () => new AppError('Invalid refresh token', 401, 'INVALID_REFRESH_TOKEN');
 
 export const loginUser = async ({ email, password, deviceInfo }) => {
+  const genericCredentialsError = () =>
+    new AppError('Invalid email or password', 401, 'INVALID_CREDENTIALS');
+
   const user = await User.findOne({ email, isDeleted: false }).select('+password');
 
-  if (!user || user.blocked || !(await user.comparePassword(password))) {
-    throw new AppError('Invalid email or password', 401, 'INVALID_CREDENTIALS');
+  if (!user || user.blocked) {
+    throw genericCredentialsError();
+  }
+
+  const now = new Date();
+  if (user.lockUntil && user.lockUntil > now) {
+    throw genericCredentialsError();
+  }
+
+  if (user.lockUntil && user.lockUntil <= now) {
+    user.lockUntil = undefined;
+    user.loginAttempts = 0;
+  }
+
+  const isPasswordValid = await user.comparePassword(password);
+  if (!isPasswordValid) {
+    user.loginAttempts = (user.loginAttempts || 0) + 1;
+    if (user.loginAttempts >= getMaxLoginAttempts()) {
+      user.lockUntil = new Date(Date.now() + getLockoutDurationInMilliseconds());
+    }
+    if (typeof user.save === 'function') {
+      await user.save({ validateBeforeSave: false });
+    }
+    throw genericCredentialsError();
+  }
+
+  if (user.loginAttempts || user.lockUntil) {
+    user.loginAttempts = 0;
+    user.lockUntil = undefined;
+    if (typeof user.save === 'function') {
+      await user.save({ validateBeforeSave: false });
+    }
   }
 
   const refreshToken = await createSession(user, deviceInfo);
@@ -222,6 +257,8 @@ export const resetPassword = async ({ resetToken, password }) => {
   user.password = password;
   user.passwordResetTokenHash = undefined;
   user.passwordResetExpiresAt = undefined;
+  user.loginAttempts = 0;
+  user.lockUntil = undefined;
   await user.save();
   await Session.updateMany({ user: user.id, revoked: false }, { $set: { revoked: true } });
 };
@@ -327,8 +364,13 @@ export const loginWithGoogle = async ({ idToken, deviceInfo }) => {
 
       if (!user.googleId) {
         user.googleId = googleProfile.googleId;
-        await user.save({ validateBeforeSave: false });
       }
+
+      if (user.loginAttempts !== 0 || user.lockUntil) {
+        user.loginAttempts = 0;
+        user.lockUntil = undefined;
+      }
+      await user.save({ validateBeforeSave: false });
     }
   } else {
     isNewUser = true;

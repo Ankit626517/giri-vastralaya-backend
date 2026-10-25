@@ -65,12 +65,31 @@ export const getEmailFrom = () => {
   return `"${storeName}" <${from}>`;
 };
 
-export const getPasswordResetExpiresInMilliseconds = () =>
-  getPositiveIntegerEnv('PASSWORD_RESET_EXPIRES_IN_MINUTES') * 60 * 1000;
+export const getPasswordResetExpiresInMilliseconds = () => {
+  const value = process.env.PASSWORD_RESET_EXPIRES_IN_MINUTES;
+  if (!value) return 15 * 60 * 1000;
+  return getPositiveIntegerEnv('PASSWORD_RESET_EXPIRES_IN_MINUTES') * 60 * 1000;
+};
 
-export const getEmailVerificationExpiresInMilliseconds = () =>
-  getPositiveIntegerEnv('EMAIL_VERIFICATION_EXPIRES_IN_HOURS') * 60 * 60 * 1000;
+export const getEmailVerificationExpiresInMilliseconds = () => {
+  const value = process.env.EMAIL_VERIFICATION_EXPIRES_IN_HOURS;
+  if (!value) return 24 * 60 * 60 * 1000;
+  return getPositiveIntegerEnv('EMAIL_VERIFICATION_EXPIRES_IN_HOURS') * 60 * 60 * 1000;
+};
 
 export const getGoogleClientId = () => getRequiredEnv('GOOGLE_CLIENT_ID');
+
+export const getMaxLoginAttempts = () => {
+  const value = process.env.MAX_LOGIN_ATTEMPTS;
+  if (!value) return 5;
+  return getPositiveIntegerEnv('MAX_LOGIN_ATTEMPTS');
+};
+
+export const getLockoutDurationInMilliseconds = () => {
+  const value = process.env.LOCKOUT_DURATION_MINUTES;
+  if (!value) return 15 * 60 * 1000;
+  return getPositiveIntegerEnv('LOCKOUT_DURATION_MINUTES') * 60 * 1000;
+};
+
 
 
