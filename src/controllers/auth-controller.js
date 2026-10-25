@@ -1,10 +1,12 @@
 import { AppError } from '../utils/app-error.js';
 import { clearRefreshTokenCookie, setRefreshTokenCookie } from '../utils/refresh-cookie.js';
 import {
+  requestPasswordReset,
   loginUser,
   logoutUserSession,
   refreshUserSession,
   registerUser,
+  resetPassword,
 } from '../services/auth-service.js';
 
 const getDeviceInfo = (request) => ({
@@ -62,6 +64,27 @@ export const logout = async (request, response) => {
   response.status(200).json({
     success: true,
     message: 'Logout successful',
+    data: null,
+  });
+};
+
+export const forgotPassword = async (request, response) => {
+  await requestPasswordReset(request.body.email);
+
+  response.status(200).json({
+    success: true,
+    message: 'If an account exists for that email, a password reset link has been sent',
+    data: null,
+  });
+};
+
+export const resetForgottenPassword = async (request, response) => {
+  await resetPassword({ resetToken: request.params.token, password: request.body.password });
+  clearRefreshTokenCookie(response);
+
+  response.status(200).json({
+    success: true,
+    message: 'Password reset successfully. Please log in again.',
     data: null,
   });
 };

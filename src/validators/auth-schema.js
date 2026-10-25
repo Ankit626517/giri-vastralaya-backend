@@ -29,3 +29,15 @@ export const emptyAuthRequestSchema = z.object({
   params: emptyObject,
   query: emptyObject,
 });
+
+export const forgotPasswordRequestSchema = z.object({
+  body: z.object({ email }).strict(),
+  params: emptyObject,
+  query: emptyObject,
+});
+
+export const resetPasswordRequestSchema = z.object({
+  body: z.object({ password }).strict(),
+  params: z.object({ token: z.string().regex(/^[a-f0-9]{64}$/i, 'Invalid reset token') }).strict(),
+  query: emptyObject,
+});

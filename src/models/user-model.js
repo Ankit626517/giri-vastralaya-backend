@@ -9,6 +9,8 @@ const userSchema = new Schema(
     email: { type: String, required: true, unique: true, lowercase: true, trim: true },
     phone: { type: String, trim: true },
     password: { type: String, required: true, select: false },
+    passwordResetTokenHash: { type: String, select: false },
+    passwordResetExpiresAt: { type: Date, select: false },
     role: { type: String, default: 'user' },
     avatarKey: { type: String, trim: true },
     addresses: { type: [Schema.Types.Mixed], default: [] },

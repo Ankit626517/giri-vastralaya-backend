@@ -13,7 +13,7 @@ const getPositiveInteger = (name, fallback) => {
 };
 
 const getAllowedOrigins = () =>
-  [process.env.CLIENT_URL, process.env.ADMIN_URL, process.env.SWAGGER_UI_ORIGIN].filter(Boolean);
+  [process.env.CLIENT_URL, process.env.ADMIN_URL].filter(Boolean);
 
 export const corsMiddleware = cors({
   credentials: true,

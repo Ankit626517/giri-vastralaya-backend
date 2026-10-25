@@ -9,7 +9,7 @@ Step numbers below refer to the numbered steps of that phase in `docs/05-backend
 1. **Start:** owner tells the agent which chunk to build
 2. **Plan:** agent reads the chunk's steps, lists files to create or change, and lists anything it needs from the owner
 3. **Build:** agent builds only the steps in this chunk
-4. **Test:** agent runs the tests and gives the owner the exact manual checks to try (Postman or similar)
+4. **Test:** agent runs the tests, updates the folder-organized committed Postman collection for any API changes, and gives the owner the exact manual checks to try
 5. **Review:** owner runs the checks and reads the diff
 6. **Fix:** agent fixes whatever the owner found
 7. **Close:** owner confirms, agent updates `PROGRESS.md` (chunk done, notes), suggests commit messages
@@ -22,6 +22,7 @@ Step numbers below refer to the numbered steps of that phase in `docs/05-backend
 - [ ] No new dependency was added without approval
 - [ ] No secrets in the code or in git; `.env.example` updated
 - [ ] Tests exist and pass for what was built
+- [ ] `postman/Giri-Vastralaya-API.postman_collection.json` contains every new or changed endpoint, with no real credentials or tokens
 - [ ] `PROGRESS.md` shows the chunk and its notes
 
 ## Chunk Map

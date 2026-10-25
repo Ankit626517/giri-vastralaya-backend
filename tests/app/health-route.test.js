@@ -7,7 +7,6 @@ import request from 'supertest';
 
 process.env.ADMIN_URL = 'http://admin.example.test';
 process.env.CLIENT_URL = 'http://client.example.test';
-process.env.SWAGGER_UI_ORIGIN = 'http://localhost:5000';
 process.env.RATE_LIMIT_MAX_REQUESTS = '10';
 process.env.RATE_LIMIT_WINDOW_MS = '60000';
 
@@ -43,6 +42,10 @@ test('unknown routes return the standard error response', async () => {
   });
 });
 
+test('Swagger UI is not mounted', async () => {
+  await request(app).get('/api-docs').expect(404);
+});
+
 test('CORS permits configured origins and blocks unconfigured origins', async () => {
   const allowedResponse = await request(app)
     .get('/api/v1/health')
@@ -52,17 +55,14 @@ test('CORS permits configured origins and blocks unconfigured origins', async ()
     .get('/api/v1/health')
     .set('Origin', 'http://untrusted.example.test')
     .expect(403);
-  const swaggerResponse = await request(app)
+  const formerSwaggerOriginResponse = await request(app)
     .get('/api/v1/health')
-    .set('Origin', process.env.SWAGGER_UI_ORIGIN)
-    .expect(200);
+    .set('Origin', 'http://localhost:5000')
+    .expect(403);
 
   assert.equal(allowedResponse.headers['access-control-allow-origin'], process.env.CLIENT_URL);
-  assert.equal(
-    swaggerResponse.headers['access-control-allow-origin'],
-    process.env.SWAGGER_UI_ORIGIN,
-  );
   assert.equal(deniedResponse.body.code, 'CORS_ORIGIN_DENIED');
+  assert.equal(formerSwaggerOriginResponse.body.code, 'CORS_ORIGIN_DENIED');
 });
 
 test('rate limiting returns the standard error response after the limit', async () => {

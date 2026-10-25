@@ -1,6 +1,11 @@
+import crypto from 'node:crypto';
+
+import { getClientUrl, getPasswordResetExpiresInMilliseconds } from '../config/env.js';
 import { AppError } from '../utils/app-error.js';
 import Session from '../models/session-model.js';
 import User from '../models/user-model.js';
+import emailService from './email-service.js';
+import logger from '../utils/logger.js';
 import {
   createAccessToken,
   createRefreshToken,
@@ -133,4 +138,60 @@ export const logoutUserSession = async (refreshToken) => {
   } catch {
     // Logout is intentionally idempotent: the client cookie is cleared either way.
   }
+};
+
+export const requestPasswordReset = async (email) => {
+  const user = await User.findOne({ email, isDeleted: false }).select(
+    '+passwordResetTokenHash +passwordResetExpiresAt',
+  );
+
+  if (!user || user.blocked) {
+    return;
+  }
+
+  try {
+    const resetToken = crypto.randomBytes(32).toString('hex');
+    user.passwordResetTokenHash = hashToken(resetToken);
+    user.passwordResetExpiresAt = new Date(Date.now() + getPasswordResetExpiresInMilliseconds());
+    await user.save({ validateBeforeSave: false });
+
+    const resetUrl = new URL(`/reset-password/${resetToken}`, getClientUrl()).toString();
+    await emailService.sendPasswordResetEmail({ recipient: user.email, resetUrl });
+  } catch {
+    user.passwordResetTokenHash = undefined;
+    user.passwordResetExpiresAt = undefined;
+
+    try {
+      await user.save({ validateBeforeSave: false });
+    } catch {
+      // A reset email was not delivered, so no error details are exposed to the requester.
+    }
+
+    logger.error({
+      code: 'PASSWORD_RESET_EMAIL_FAILED',
+      message: 'Password reset email could not be sent',
+    });
+  }
+};
+
+export const resetPassword = async ({ resetToken, password }) => {
+  const user = await User.findOne({
+    passwordResetTokenHash: hashToken(resetToken),
+    passwordResetExpiresAt: { $gt: new Date() },
+    isDeleted: false,
+  }).select('+password +passwordResetTokenHash +passwordResetExpiresAt');
+
+  if (!user || user.blocked) {
+    throw new AppError(
+      'Password reset token is invalid or expired',
+      400,
+      'INVALID_OR_EXPIRED_RESET_TOKEN',
+    );
+  }
+
+  user.password = password;
+  user.passwordResetTokenHash = undefined;
+  user.passwordResetExpiresAt = undefined;
+  await user.save();
+  await Session.updateMany({ user: user.id, revoked: false }, { $set: { revoked: true } });
 };
