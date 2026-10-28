@@ -1,0 +1,226 @@
+import { z } from 'zod';
+
+import {
+  ALLOWED_GST_PERCENTS,
+  COLOR_HEX_REGEX,
+  HSN_CODE_REGEX,
+  PRODUCT_FIT,
+  PRODUCT_GENDER,
+  SIZE_FORMAT_REGEX,
+} from '../constants/product-constants.js';
+
+const emptyObject = z.object({}).strict();
+const mongoIdRegex = /^[0-9a-fA-F]{24}$/;
+
+const productImageKeySchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(500)
+  .refine((val) => !val.includes('..') && !val.includes('\\'), {
+    message: 'imageKey must not contain path traversal (..) or backslashes',
+  })
+  .refine(
+    (val) => /^products\/[a-zA-Z0-9_\-\/]+\.(jpg|jpeg|png|webp)$/i.test(val),
+    {
+      message:
+        'imageKey must start with products/ and have a valid image extension (.jpg, .jpeg, .png, .webp)',
+    },
+  );
+
+const sizeSchema = z
+  .string()
+  .trim()
+  .min(1, 'Size is required')
+  .max(10, 'Size must not exceed 10 characters')
+  .transform((val) => val.toUpperCase())
+  .refine((val) => SIZE_FORMAT_REGEX.test(val), {
+    message:
+      'Size must be 1 to 10 characters consisting of letters, numbers, hyphen, or slash',
+  });
+
+const colorHexSchema = z
+  .string()
+  .trim()
+  .transform((val) => val.toUpperCase())
+  .refine((val) => COLOR_HEX_REGEX.test(val), {
+    message: 'colorHex must match #RRGGBB format (e.g. #FFFFFF)',
+  })
+  .nullable()
+  .optional();
+
+const variantPriceOverrideSchema = z
+  .object({
+    basePrice: z
+      .number({ required_error: 'Variant base price is required' })
+      .int('Variant base price must be an integer in paise')
+      .positive('Variant base price must be greater than zero'),
+    discountPrice: z
+      .number()
+      .int('Variant discount price must be an integer in paise')
+      .min(0, 'Variant discount price must be non-negative')
+      .nullable()
+      .optional(),
+  })
+  .strict()
+  .refine(
+    (data) =>
+      data.discountPrice === undefined ||
+      data.discountPrice === null ||
+      data.discountPrice < data.basePrice,
+    {
+      message: 'Variant discount price must be lower than variant base price',
+      path: ['discountPrice'],
+    },
+  );
+
+const variantItemSchema = z
+  .object({
+    color: z.string().trim().min(1, 'Variant color is required').max(50),
+    colorHex: colorHexSchema,
+    size: sizeSchema,
+    sku: z
+      .string()
+      .trim()
+      .min(1, 'Variant SKU is required')
+      .max(50)
+      .transform((val) => val.toUpperCase()),
+    stock: z
+      .number({ required_error: 'Variant stock is required' })
+      .int('Variant stock must be an integer')
+      .min(0, 'Variant stock must be zero or positive'),
+    priceOverride: variantPriceOverrideSchema.nullable().optional(),
+  })
+  .strict();
+
+const sizeChartItemSchema = z
+  .object({
+    size: sizeSchema,
+    chest: z.number().min(0, 'Chest measurement must be positive or zero'),
+    waist: z.number().min(0, 'Waist measurement must be positive or zero'),
+    length: z.number().min(0, 'Length measurement must be positive or zero'),
+    shoulder: z
+      .number()
+      .min(0, 'Shoulder measurement must be positive or zero')
+      .optional(),
+    hip: z.number().min(0, 'Hip measurement must be positive or zero').optional(),
+  })
+  .strict();
+
+export const createProductRequestSchema = z.object({
+  body: z
+    .object({
+      title: z.string().trim().min(1, 'Title is required').max(200),
+      description: z.string().trim().min(1, 'Description is required').max(5000),
+      category: z
+        .string()
+        .regex(mongoIdRegex, 'Category must be a valid 24-character hex ID'),
+      brand: z.string().trim().max(100).optional(),
+      gender: z.enum(PRODUCT_GENDER, {
+        errorMap: () => ({
+          message: `Gender must be one of: ${PRODUCT_GENDER.join(', ')}`,
+        }),
+      }),
+      fabric: z.string().trim().min(1, 'Fabric is required').max(100),
+      fit: z.enum(PRODUCT_FIT, {
+        errorMap: () => ({
+          message: `Fit must be one of: ${PRODUCT_FIT.join(', ')}`,
+        }),
+      }),
+      tags: z.array(z.string().trim().min(1).max(50)).optional(),
+      imageKeys: z
+        .array(productImageKeySchema)
+        .min(1, 'At least one product image is required'),
+      basePrice: z
+        .number({ required_error: 'Base price is required' })
+        .int('Base price must be an integer in paise')
+        .positive('Base price must be greater than zero'),
+      discountPrice: z
+        .number()
+        .int('Discount price must be an integer in paise')
+        .min(0, 'Discount price cannot be negative')
+        .nullable()
+        .optional(),
+      sizeChart: z.array(sizeChartItemSchema).optional(),
+      hsnCode: z
+        .string()
+        .trim()
+        .refine((val) => HSN_CODE_REGEX.test(val), {
+          message: 'HSN code must be 4, 6, or 8 digits',
+        }),
+      gstPercent: z
+        .number()
+        .refine((val) => ALLOWED_GST_PERCENTS.includes(val), {
+          message: `GST percent must be one of: ${ALLOWED_GST_PERCENTS.join(', ')}`,
+        })
+        .nullable()
+        .optional(),
+      variants: z
+        .array(variantItemSchema)
+        .min(1, 'At least one product variant is required')
+        .refine(
+          (variants) => {
+            const skus = variants.map((v) => v.sku);
+            return new Set(skus).size === skus.length;
+          },
+          {
+            message: 'All variant SKUs in a product must be unique',
+          },
+        ),
+      isActive: z.boolean().optional(),
+    })
+    .strict()
+    .refine(
+      (data) =>
+        data.discountPrice === undefined ||
+        data.discountPrice === null ||
+        data.discountPrice < data.basePrice,
+      {
+        message: 'Discount price must be lower than base price',
+        path: ['discountPrice'],
+      },
+    ),
+  params: emptyObject,
+  query: emptyObject,
+});
+
+export const productIdParamSchema = z.object({
+  body: emptyObject,
+  params: z
+    .object({
+      id: z.string().regex(mongoIdRegex, 'Invalid product ID format'),
+    })
+    .strict(),
+  query: emptyObject,
+});
+
+export const listProductsAdminQuerySchema = z.object({
+  body: emptyObject,
+  params: emptyObject,
+  query: z
+    .object({
+      page: z
+        .string()
+        .optional()
+        .transform((val) => (val ? Number.parseInt(val, 10) : 1))
+        .refine((val) => !Number.isNaN(val) && val >= 1, {
+          message: 'Page must be an integer greater than or equal to 1',
+        }),
+      limit: z
+        .string()
+        .optional()
+        .transform((val) => (val ? Number.parseInt(val, 10) : 20))
+        .refine((val) => !Number.isNaN(val) && val >= 1 && val <= 100, {
+          message: 'Limit must be an integer between 1 and 100',
+        }),
+      isActive: z
+        .enum(['true', 'false'])
+        .optional()
+        .transform((val) => (val !== undefined ? val === 'true' : undefined)),
+      category: z
+        .string()
+        .regex(mongoIdRegex, 'Invalid category ID')
+        .optional(),
+    })
+    .strict(),
+});

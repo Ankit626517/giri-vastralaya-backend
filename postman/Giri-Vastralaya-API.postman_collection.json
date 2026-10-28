@@ -40,6 +40,11 @@
       "key": "categorySlug",
       "value": "men",
       "type": "string"
+    },
+    {
+      "key": "productId",
+      "value": "",
+      "type": "string"
     }
   ],
   "item": [
@@ -533,6 +538,74 @@
             "method": "DELETE",
             "header": [],
             "url": "{{baseUrl}}/api/v1/admin/categories/{{categoryId}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Admin Products",
+      "description": "Admin product management endpoints requiring admin JWT",
+      "auth": {
+        "type": "bearer",
+        "bearer": [
+          {
+            "key": "token",
+            "value": "{{accessToken}}",
+            "type": "string"
+          }
+        ]
+      },
+      "item": [
+        {
+          "name": "Create Product",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Classic Linen Shirt\",\n  \"description\": \"Breathable pure linen shirt tailored for supreme comfort.\",\n  \"category\": \"{{categoryId}}\",\n  \"brand\": \"Giri Vastralaya\",\n  \"gender\": \"men\",\n  \"fabric\": \"100% Linen\",\n  \"fit\": \"regular\",\n  \"tags\": [\"linen\", \"summer\", \"casual\"],\n  \"imageKeys\": [\"products/classic-linen-shirt-front.webp\"],\n  \"basePrice\": 199900,\n  \"discountPrice\": 149900,\n  \"hsnCode\": \"6205\",\n  \"gstPercent\": 5,\n  \"sizeChart\": [\n    { \"size\": \"M\", \"chest\": 104, \"waist\": 98, \"length\": 74 },\n    { \"size\": \"L\", \"chest\": 110, \"waist\": 104, \"length\": 76 }\n  ],\n  \"variants\": [\n    {\n      \"color\": \"White\",\n      \"colorHex\": \"#FFFFFF\",\n      \"size\": \"M\",\n      \"sku\": \"GV-LINEN-WHT-M\",\n      \"stock\": 25\n    },\n    {\n      \"color\": \"White\",\n      \"colorHex\": \"#FFFFFF\",\n      \"size\": \"L\",\n      \"sku\": \"GV-LINEN-WHT-L\",\n      \"stock\": 30,\n      \"priceOverride\": {\n        \"basePrice\": 209900,\n        \"discountPrice\": 159900\n      }\n    }\n  ],\n  \"isActive\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/admin/products"
+          }
+        },
+        {
+          "name": "List Products (Admin)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/products?page=1&limit=20",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "admin", "products"],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "limit",
+                  "value": "20"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get Product by ID (Admin)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/admin/products/{{productId}}"
           }
         }
       ]
