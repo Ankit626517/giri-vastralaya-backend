@@ -18,7 +18,7 @@ export const profileUpdateRequestSchema = z.object({
     .object({
       name: z.string().trim().min(2, 'Name must contain at least 2 characters').max(100).optional(),
       phone: z.string().trim().min(7).max(20).optional(),
-      avatarKey: z.string().trim().min(1).max(500).optional(),
+      avatarKey: z.string().trim().min(1).max(500).nullable().optional(),
       bodyMeasurements: bodyMeasurements.optional(),
     })
     .strict()

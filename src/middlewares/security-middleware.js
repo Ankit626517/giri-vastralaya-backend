@@ -46,4 +46,15 @@ export const authRateLimitMiddleware = rateLimit({
   },
 });
 
+export const uploadRateLimitMiddleware = rateLimit({
+  legacyHeaders: false,
+  limit: getPositiveInteger('UPLOAD_RATE_LIMIT_MAX_REQUESTS', 20),
+  standardHeaders: 'draft-8',
+  windowMs: getPositiveInteger('UPLOAD_RATE_LIMIT_WINDOW_MS', 15 * 60 * 1000),
+  handler: (_request, _response, next) => {
+    next(new AppError('Too many upload requests, please try again later', 429, 'UPLOAD_RATE_LIMITED'));
+  },
+});
+
 export const requestSanitizers = [mongoSanitize(), hpp()];
+

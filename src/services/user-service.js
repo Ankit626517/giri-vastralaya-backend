@@ -1,6 +1,8 @@
 import Session from '../models/session-model.js';
 import User from '../models/user-model.js';
+import { deleteObject } from './s3-service.js';
 import { AppError } from '../utils/app-error.js';
+import logger from '../utils/logger.js';
 import { hashToken } from '../utils/token.js';
 
 const toProfileUser = (user) => ({
@@ -16,6 +18,28 @@ const toProfileUser = (user) => ({
 export const getProfile = (user) => toProfileUser(user);
 
 export const updateProfile = async (userId, updates) => {
+  if (updates.avatarKey !== undefined && updates.avatarKey !== null) {
+    const avatarPattern = new RegExp(
+      `^avatars\\/${userId}\\/[0-9a-f-]{36}\\.(jpg|jpeg|png|webp)$`,
+      'i',
+    );
+    if (!avatarPattern.test(updates.avatarKey)) {
+      throw new AppError(
+        `Avatar key must match avatars/${userId}/<uuid>.(jpg|jpeg|png|webp)`,
+        400,
+        'INVALID_AVATAR_KEY',
+      );
+    }
+  }
+
+  const existingUser = await User.findOne({ _id: userId, isDeleted: false, blocked: false });
+
+  if (!existingUser || existingUser.blocked) {
+    throw new AppError('Authentication is no longer valid', 401, 'AUTHENTICATION_INVALID');
+  }
+
+  const oldAvatarKey = existingUser.avatarKey;
+
   const user = await User.findOneAndUpdate(
     { _id: userId, isDeleted: false, blocked: false },
     { $set: updates },
@@ -24,6 +48,21 @@ export const updateProfile = async (userId, updates) => {
 
   if (!user || user.blocked) {
     throw new AppError('Authentication is no longer valid', 401, 'AUTHENTICATION_INVALID');
+  }
+
+  if (
+    updates.avatarKey !== undefined &&
+    oldAvatarKey &&
+    oldAvatarKey !== updates.avatarKey
+  ) {
+    try {
+      await deleteObject({ key: oldAvatarKey, isPrivate: false });
+    } catch (error) {
+      logger.error({
+        code: 'AVATAR_CLEANUP_FAILED',
+        message: `Failed to delete old avatar ${oldAvatarKey}: ${error.message}`,
+      });
+    }
   }
 
   return toProfileUser(user);

@@ -353,6 +353,43 @@
       ]
     },
     {
+      "name": "Uploads",
+      "auth": {
+        "type": "bearer",
+        "bearer": [
+          {
+            "key": "token",
+            "value": "{{accessToken}}",
+            "type": "string"
+          }
+        ]
+      },
+      "item": [
+        {
+          "name": "Request Avatar Upload URL",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fileType\": \"image/png\",\n  \"fileSize\": 102400\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/uploads/avatar"
+          }
+        }
+      ]
+    },
+    {
       "name": "Test-only Authorization (NODE_ENV=test)",
       "description": "These requests are mounted only in test mode and must never be used against development or production.",
       "auth": {

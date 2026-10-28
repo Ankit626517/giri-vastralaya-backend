@@ -14,6 +14,7 @@ import healthRoutes from '../routes/health-routes.js';
 import authRoutes from '../routes/auth-routes.js';
 import authCheckRoutes from '../routes/auth-check-routes.js';
 import userRoutes from '../routes/user-routes.js';
+import uploadRoutes from '../routes/upload-routes.js';
 
 const app = express();
 
@@ -28,6 +29,7 @@ app.use(requestSanitizers);
 app.use('/api/v1/auth', authRoutes);
 app.use('/api/v1/health', healthRoutes);
 app.use('/api/v1/users', userRoutes);
+app.use('/api/v1/uploads', uploadRoutes);
 
 if (process.env.NODE_ENV === 'test') {
   app.use('/api/v1/test', authCheckRoutes);

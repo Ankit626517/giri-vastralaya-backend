@@ -91,5 +91,16 @@ export const getLockoutDurationInMilliseconds = () => {
   return getPositiveIntegerEnv('LOCKOUT_DURATION_MINUTES') * 60 * 1000;
 };
 
+export const getAwsRegion = () => process.env.AWS_REGION?.trim() || 'ap-south-1';
+export const getAwsPublicBucket = () => process.env.AWS_S3_PUBLIC_BUCKET?.trim() || 'public-bucket';
+export const getAwsPrivateBucket = () => process.env.AWS_S3_PRIVATE_BUCKET?.trim() || 'private-bucket';
+export const getAwsAccessKeyId = () => process.env.AWS_ACCESS_KEY_ID?.trim() || 'test-key-id';
+export const getAwsSecretAccessKey = () => process.env.AWS_SECRET_ACCESS_KEY?.trim() || 'test-secret-key';
+export const getCloudFrontDomain = () => process.env.CLOUDFRONT_DOMAIN?.trim() || null;
+
+export const getAdminSeedEmail = () => getRequiredEnv('ADMIN_SEED_EMAIL');
+export const getAdminSeedPassword = () => getRequiredEnv('ADMIN_SEED_PASSWORD');
+
+
 
 
