@@ -56,5 +56,21 @@ export const uploadRateLimitMiddleware = rateLimit({
   },
 });
 
+export const imageProcessingRateLimitMiddleware = rateLimit({
+  legacyHeaders: false,
+  limit: getPositiveInteger('IMAGE_PROCESSING_RATE_LIMIT_MAX_REQUESTS', 10),
+  standardHeaders: 'draft-8',
+  windowMs: getPositiveInteger('IMAGE_PROCESSING_RATE_LIMIT_WINDOW_MS', 15 * 60 * 1000),
+  handler: (_request, _response, next) => {
+    next(
+      new AppError(
+        'Too many image processing requests, please try again later',
+        429,
+        'IMAGE_PROCESSING_RATE_LIMITED',
+      ),
+    );
+  },
+});
+
 export const requestSanitizers = [mongoSanitize(), hpp()];
 

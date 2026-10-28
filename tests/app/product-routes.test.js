@@ -88,7 +88,7 @@ const validProductPayload = {
   fabric: '100% Linen',
   fit: 'regular',
   tags: ['linen', 'summer', 'casual'],
-  imageKeys: ['products/classic-linen-shirt-front.webp'],
+  imageKeys: ['products/prod-img-11111111-1111-1111-1111-111111111111-large.webp'],
   basePrice: 199900, // Rs 1,999.00 in paise
   discountPrice: 149900, // Rs 1,499.00 in paise
   hsnCode: '6205',
@@ -296,6 +296,18 @@ test('POST /api/v1/admin/products validates imageKeys security and allowed exten
     .expect(400);
 
   assert.equal(badExtRes.body.code, 'VALIDATION_ERROR');
+
+  // 4. Non-processed format (e.g. products/classic-linen-shirt-front.webp)
+  const nonProcessedRes = await request(app)
+    .post('/api/v1/admin/products')
+    .set('Authorization', `Bearer ${adminToken}`)
+    .send({
+      ...validProductPayload,
+      imageKeys: ['products/classic-linen-shirt-front.webp'],
+    })
+    .expect(400);
+
+  assert.equal(nonProcessedRes.body.code, 'VALIDATION_ERROR');
 });
 
 test('DEFAULT_APPAREL_GST_RULE constant defines threshold 250000 paise and rates 5 and 18', () => {

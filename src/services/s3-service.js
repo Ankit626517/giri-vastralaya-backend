@@ -3,6 +3,7 @@ import crypto from 'node:crypto';
 import {
   DeleteObjectCommand,
   GetObjectCommand,
+  HeadObjectCommand,
   PutObjectCommand,
 } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
@@ -40,6 +41,12 @@ export const generatePrivateKey = (prefix, userId, mimeType) => {
   const fileId = crypto.randomUUID();
   const safePrefix = prefix.replace(/[^a-zA-Z0-9_-]/g, '');
   return `private/${safePrefix}/${userId}/${fileId}.${extension}`;
+};
+
+export const generateProductStagingKey = (adminId, mimeType) => {
+  const extension = MIME_TO_EXTENSION[mimeType] || 'jpg';
+  const fileId = crypto.randomUUID();
+  return `products/incoming/${adminId}/${fileId}.${extension}`;
 };
 
 export const getBucket = (isPrivate = false) =>
@@ -124,6 +131,72 @@ export const getPublicUrl = async (key, { client = s3Client, expiresIn = 3600 } 
   });
 };
 
+export const headObject = async ({
+  key,
+  isPrivate = false,
+  client = s3Client,
+}) => {
+  const bucket = getBucket(isPrivate);
+
+  const command = new HeadObjectCommand({
+    Bucket: bucket,
+    Key: key,
+  });
+
+  return client.send(command);
+};
+
+export const getObjectBuffer = async ({
+  key,
+  isPrivate = false,
+  client = s3Client,
+}) => {
+  const bucket = getBucket(isPrivate);
+
+  const command = new GetObjectCommand({
+    Bucket: bucket,
+    Key: key,
+  });
+
+  const response = await client.send(command);
+
+  if (response.Body?.transformToByteArray) {
+    const byteArray = await response.Body.transformToByteArray();
+    return Buffer.from(byteArray);
+  }
+
+  if (Buffer.isBuffer(response.Body)) {
+    return response.Body;
+  }
+
+  const chunks = [];
+  for await (const chunk of response.Body) {
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks);
+};
+
+export const putObject = async ({
+  key,
+  body,
+  contentType,
+  cacheControl = 'public, max-age=31536000, immutable',
+  isPrivate = false,
+  client = s3Client,
+}) => {
+  const bucket = getBucket(isPrivate);
+
+  const command = new PutObjectCommand({
+    Bucket: bucket,
+    Key: key,
+    Body: body,
+    ContentType: contentType,
+    CacheControl: cacheControl,
+  });
+
+  return client.send(command);
+};
+
 export const deleteObject = async ({
   key,
   isPrivate = false,
@@ -147,5 +220,9 @@ export default {
   deleteObject,
   generateAvatarKey,
   generatePrivateKey,
+  generateProductStagingKey,
+  getObjectBuffer,
   getPublicUrl,
+  headObject,
+  putObject,
 };

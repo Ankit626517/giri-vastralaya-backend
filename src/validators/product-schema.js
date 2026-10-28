@@ -8,6 +8,7 @@ import {
   PRODUCT_GENDER,
   SIZE_FORMAT_REGEX,
 } from '../constants/product-constants.js';
+import { PROCESSED_PRODUCT_IMAGE_REGEX } from '../utils/product-image-helper.js';
 
 const emptyObject = z.object({}).strict();
 const mongoIdRegex = /^[0-9a-fA-F]{24}$/;
@@ -21,10 +22,10 @@ const productImageKeySchema = z
     message: 'imageKey must not contain path traversal (..) or backslashes',
   })
   .refine(
-    (val) => /^products\/[a-zA-Z0-9_\-\/]+\.(jpg|jpeg|png|webp)$/i.test(val),
+    (val) => PROCESSED_PRODUCT_IMAGE_REGEX.test(val),
     {
       message:
-        'imageKey must start with products/ and have a valid image extension (.jpg, .jpeg, .png, .webp)',
+        'imageKey must match processed product image format: products/prod-img-<uuid>-large.webp',
     },
   );
 

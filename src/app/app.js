@@ -18,6 +18,7 @@ import uploadRoutes from '../routes/upload-routes.js';
 import categoryRoutes from '../routes/category-routes.js';
 import adminCategoryRoutes from '../routes/admin-category-routes.js';
 import adminProductRoutes from '../routes/admin-product-routes.js';
+import adminUploadRoutes from '../routes/admin-upload-routes.js';
 
 const app = express();
 
@@ -36,6 +37,7 @@ app.use('/api/v1/uploads', uploadRoutes);
 app.use('/api/v1/categories', categoryRoutes);
 app.use('/api/v1/admin/categories', adminCategoryRoutes);
 app.use('/api/v1/admin/products', adminProductRoutes);
+app.use('/api/v1/admin/uploads', adminUploadRoutes);
 
 if (process.env.NODE_ENV === 'test') {
   app.use('/api/v1/test', authCheckRoutes);

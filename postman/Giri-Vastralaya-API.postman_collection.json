@@ -45,6 +45,11 @@
       "key": "productId",
       "value": "",
       "type": "string"
+    },
+    {
+      "key": "stagingKey",
+      "value": "",
+      "type": "string"
     }
   ],
   "item": [
@@ -568,7 +573,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"title\": \"Classic Linen Shirt\",\n  \"description\": \"Breathable pure linen shirt tailored for supreme comfort.\",\n  \"category\": \"{{categoryId}}\",\n  \"brand\": \"Giri Vastralaya\",\n  \"gender\": \"men\",\n  \"fabric\": \"100% Linen\",\n  \"fit\": \"regular\",\n  \"tags\": [\"linen\", \"summer\", \"casual\"],\n  \"imageKeys\": [\"products/classic-linen-shirt-front.webp\"],\n  \"basePrice\": 199900,\n  \"discountPrice\": 149900,\n  \"hsnCode\": \"6205\",\n  \"gstPercent\": 5,\n  \"sizeChart\": [\n    { \"size\": \"M\", \"chest\": 104, \"waist\": 98, \"length\": 74 },\n    { \"size\": \"L\", \"chest\": 110, \"waist\": 104, \"length\": 76 }\n  ],\n  \"variants\": [\n    {\n      \"color\": \"White\",\n      \"colorHex\": \"#FFFFFF\",\n      \"size\": \"M\",\n      \"sku\": \"GV-LINEN-WHT-M\",\n      \"stock\": 25\n    },\n    {\n      \"color\": \"White\",\n      \"colorHex\": \"#FFFFFF\",\n      \"size\": \"L\",\n      \"sku\": \"GV-LINEN-WHT-L\",\n      \"stock\": 30,\n      \"priceOverride\": {\n        \"basePrice\": 209900,\n        \"discountPrice\": 159900\n      }\n    }\n  ],\n  \"isActive\": true\n}",
+              "raw": "{\n  \"title\": \"Classic Linen Shirt\",\n  \"description\": \"Breathable pure linen shirt tailored for supreme comfort.\",\n  \"category\": \"{{categoryId}}\",\n  \"brand\": \"Giri Vastralaya\",\n  \"gender\": \"men\",\n  \"fabric\": \"100% Linen\",\n  \"fit\": \"regular\",\n  \"tags\": [\"linen\", \"summer\", \"casual\"],\n  \"imageKeys\": [\"products/prod-img-11111111-1111-1111-1111-111111111111-large.webp\"],\n  \"basePrice\": 199900,\n  \"discountPrice\": 149900,\n  \"hsnCode\": \"6205\",\n  \"gstPercent\": 5,\n  \"sizeChart\": [\n    { \"size\": \"M\", \"chest\": 104, \"waist\": 98, \"length\": 74 },\n    { \"size\": \"L\", \"chest\": 110, \"waist\": 104, \"length\": 76 }\n  ],\n  \"variants\": [\n    {\n      \"color\": \"White\",\n      \"colorHex\": \"#FFFFFF\",\n      \"size\": \"M\",\n      \"sku\": \"GV-LINEN-WHT-M\",\n      \"stock\": 25\n    },\n    {\n      \"color\": \"White\",\n      \"colorHex\": \"#FFFFFF\",\n      \"size\": \"L\",\n      \"sku\": \"GV-LINEN-WHT-L\",\n      \"stock\": 30,\n      \"priceOverride\": {\n        \"basePrice\": 209900,\n        \"discountPrice\": 159900\n      }\n    }\n  ],\n  \"isActive\": true\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -606,6 +611,66 @@
             "method": "GET",
             "header": [],
             "url": "{{baseUrl}}/api/v1/admin/products/{{productId}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Admin Uploads",
+      "description": "Admin product image uploads and Sharp processing endpoints",
+      "auth": {
+        "type": "bearer",
+        "bearer": [
+          {
+            "key": "token",
+            "value": "{{accessToken}}",
+            "type": "string"
+          }
+        ]
+      },
+      "item": [
+        {
+          "name": "Request Product Image Upload URL",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fileType\": \"image/jpeg\",\n  \"fileSize\": 2097152\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/admin/uploads/product-image"
+          }
+        },
+        {
+          "name": "Process Staged Product Image",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"stagingKey\": \"{{stagingKey}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/admin/uploads/process-product-image"
           }
         }
       ]
