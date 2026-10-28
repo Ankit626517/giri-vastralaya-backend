@@ -5,11 +5,11 @@ No dates or deadlines here. Order and status only.
 
 ## Current Position
 
-- **Current phase:** B-1 (Foundation + Auth + Storage setup)
-- **Current chunk:** C1.9 (S3 service and admin seed script)
-- **Chunks done:** C0.1, C1.1, C1.2, C1.3, C1.4, C1.5, C1.6, C1.7, C1.8 (owner confirmed)
-- **Current step:** C1.9 ready for owner review and manual checks
-- **Last completed step:** C1.8 (owner confirmed)
+- **Current phase:** B-2 (Catalog)
+- **Current chunk:** C2.1 (Category model and CRUD, Phase B-2 step 1)
+- **Chunks done:** C0.1, C1.1, C1.2, C1.3, C1.4, C1.5, C1.6, C1.7, C1.8, C1.9 (owner confirmed)
+- **Current step:** C2.1 ready for owner review and manual checks
+- **Last completed step:** C1.9 (owner confirmed)
 - **Blocked on:** nothing
 
 ## Phase Status
@@ -17,8 +17,8 @@ No dates or deadlines here. Order and status only.
 | Phase | Focus | Status |
 |---|---|---|
 | B-0 | Accounts and pre-setup | Done (owner confirmed) |
-| B-1 | Foundation + Auth + Storage setup | In progress |
-| B-2 | Catalog | Not started |
+| B-1 | Foundation + Auth + Storage setup | Done (owner confirmed) |
+| B-2 | Catalog | In progress |
 | B-3 | Cart, Wishlist, Address, Coupons, Settings, Shipping | Not started |
 | B-4 | Orders + Payments | Not started |
 | B-5 | Reviews + Admin APIs | Not started |
@@ -57,7 +57,8 @@ Format: `Phase / Step number: short result. Tested how. Notes.`
 - B-1 / C1.6 email verification & welcome: extended the email service with verification and welcome templates (reset template preserved); registration now generates a hashed, time-limited verification token and sends a verification link, gracefully continuing and safely logging without exposing tokens if email dispatch fails; added single-use verify email API which marks the account verified and triggers a welcome email; added generic-response resend verification API with strict rate limiting; unverified users can still log in; exposed `emailVerified` on `GET /users/me`; created reusable `requireEmailVerified` middleware with unit tests. Centralized `STORE_NAME` constant/env defaulting to "Giri Vastralaya" across templates and Postman collection. Automated tests verify tokens never appear in logs and mock email transport. Owner confirmed this chunk.
 - B-1 / C1.7 Google login: added Google ID token verification against `GOOGLE_CLIENT_ID` (audience, issuer, `email_verified`); implemented safe account-linking (clears untrusted unverified passwords and revokes existing sessions when linking via Google); creates new verified user without password if new; issues access token and httpOnly refresh cookie; sends welcome email; strict auth rate limiting applied; never logs ID tokens or raw profile payloads. Node tests mock Google verification without network calls. Owner confirmed this chunk.
 - B-1 / C1.8 lockout, sessions, request ID, graceful shutdown: implemented account lockout with env-configurable `MAX_LOGIN_ATTEMPTS` and `LOCKOUT_DURATION_MINUTES` returning identical generic 401 error payloads to prevent email enumeration; password reset and Google authentication reset lock; added `GET /api/v1/users/me/sessions` exposing device info and `isCurrent` without exposing tokens or hashes; added `DELETE /api/v1/users/me/sessions/:id` (single session) and `DELETE /api/v1/users/me/sessions` (all other sessions); added validated `X-Request-Id` tracing middleware returning header and attaching to logs and error responses; added graceful shutdown handler closing HTTP server, disconnecting MongoDB, and enforcing safety timeout on `SIGTERM` and `SIGINT`. All 46 automated tests pass. Postman collection updated with Sessions folder and `sessionId` variable. Owner confirmed this chunk.
-- B-1 / C1.9 S3 service and admin seed: implemented S3 service for presigned uploads (JPG, PNG, WebP up to 5 MB, server-generated key prefixing), presigned reads, deletion, and CloudFront URL resolution with graceful fallback to presigned read URLs when `CLOUDFRONT_DOMAIN` is empty; added rate-limited authenticated `POST /api/v1/uploads/avatar` endpoint; added idempotent admin seed script (`scripts/seed-admin.js`, `npm run seed:admin`) that safely creates or promotes an admin user from `ADMIN_SEED_EMAIL` and `ADMIN_SEED_PASSWORD` with verified email and hashed password without logging passwords. Node tests mock AWS operations cleanly. End-to-end presigned S3 upload, read, and delete verified against actual S3 bucket. Postman collection updated with Uploads folder. Ready for owner review.
+- B-1 / C1.9 S3 service and admin seed: implemented S3 service for presigned uploads (JPG, PNG, WebP up to 5 MB, server-generated key prefixing), presigned reads, deletion, and CloudFront URL resolution with graceful fallback to presigned read URLs when `CLOUDFRONT_DOMAIN` is empty; added rate-limited authenticated `POST /api/v1/uploads/avatar` endpoint; added idempotent admin seed script (`scripts/seed-admin.js`, `npm run seed:admin`) that safely creates or promotes an admin user from `ADMIN_SEED_EMAIL` and `ADMIN_SEED_PASSWORD` with verified email and hashed password without logging passwords. Node tests mock AWS operations cleanly. End-to-end presigned S3 upload, read, and delete verified against actual S3 bucket. Postman collection updated with Uploads folder. Owner confirmed this chunk.
+- B-2 / C2.1 Category model and CRUD: implemented Category model with soft delete, parent/child relationships, and unique partial index on `slug` (`isDeleted: false`); created Unicode-aware slugify supporting Devanagari marks (`\p{Mark}`) with NFC normalization (tested `"कुर्ता & पायजामा"` -> `"कुर्ता-पायजामा"`) and 80-char cap; child slugs combine parent slug and name (`men-shirts`), parent renames keep children's slugs stable, and race conditions retry automatically on duplicate key error (code 11000); max depth capped at 3 levels with subtree moving depth check (`targetParentDepth + subtreeHeight <= 3`) and cycle detection; parent validation rejects non-existent or soft-deleted parents with 400; `imageKey` validation rejects path traversal (`..`), backslashes, and invalid extensions; public tree and `GET /api/v1/categories/:slug` hide categories whose parent or ancestor is inactive or deleted; deleting category with active subcategories is blocked with 400; implemented idempotent category seed script (`scripts/seed-categories.js`, `npm run seed:categories`) seeding Men, Women, Ethnic, and Streetwear hierarchies; updated Postman collection with Categories and Admin Categories folders. All 64 tests pass. Ready for owner review.
 
 ## Blockers
 

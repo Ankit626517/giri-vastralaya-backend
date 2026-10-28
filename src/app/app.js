@@ -15,6 +15,8 @@ import authRoutes from '../routes/auth-routes.js';
 import authCheckRoutes from '../routes/auth-check-routes.js';
 import userRoutes from '../routes/user-routes.js';
 import uploadRoutes from '../routes/upload-routes.js';
+import categoryRoutes from '../routes/category-routes.js';
+import adminCategoryRoutes from '../routes/admin-category-routes.js';
 
 const app = express();
 
@@ -30,6 +32,8 @@ app.use('/api/v1/auth', authRoutes);
 app.use('/api/v1/health', healthRoutes);
 app.use('/api/v1/users', userRoutes);
 app.use('/api/v1/uploads', uploadRoutes);
+app.use('/api/v1/categories', categoryRoutes);
+app.use('/api/v1/admin/categories', adminCategoryRoutes);
 
 if (process.env.NODE_ENV === 'test') {
   app.use('/api/v1/test', authCheckRoutes);

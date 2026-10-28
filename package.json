@@ -10,6 +10,7 @@
   "scripts": {
     "dev": "node --watch src/server/server.js",
     "seed:admin": "node scripts/seed-admin.js",
+    "seed:categories": "node scripts/seed-categories.js",
     "start": "node src/server/server.js",
     "test": "node --test --test-concurrency=1"
   },
