@@ -31,4 +31,3 @@ export const createRequestLogger = (options = {}) =>
   });
 
 export const requestLogger = createRequestLogger();
-

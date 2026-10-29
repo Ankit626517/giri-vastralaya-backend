@@ -61,13 +61,9 @@ export const processProductImageRequestSchema = z.object({
         .refine((val) => !val.includes('..') && !val.includes('\\'), {
           message: 'stagingKey must not contain path traversal (..) or backslashes',
         })
-        .refine(
-          (val) => STAGING_PRODUCT_IMAGE_REGEX.test(val),
-          {
-            message:
-              'stagingKey must match products/incoming/<adminId>/<uuid>.(jpg|jpeg|png|webp)',
-          },
-        ),
+        .refine((val) => STAGING_PRODUCT_IMAGE_REGEX.test(val), {
+          message: 'stagingKey must match products/incoming/<adminId>/<uuid>.(jpg|jpeg|png|webp)',
+        }),
     })
     .strict(),
   params: emptyObject,

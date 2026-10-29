@@ -26,15 +26,9 @@ export {
   saveProductWithSlugRetry,
 } from './product-shared-helper.js';
 
-export {
-  cleanRemovedProductImages,
-  resolveProductImageDetails,
-} from './product-image-service.js';
+export { cleanRemovedProductImages, resolveProductImageDetails } from './product-image-service.js';
 
-export {
-  applyProductVariantStockUpdate,
-  updateVariantStock,
-} from './product-stock-service.js';
+export { applyProductVariantStockUpdate, updateVariantStock } from './product-stock-service.js';
 
 export {
   createProduct,
@@ -48,9 +42,6 @@ export {
 
 export { listProductsPublic } from './product-public-service.js';
 
-export {
-  getProductBySlugPublic,
-  getRelatedProductsPublic,
-} from './product-detail-service.js';
+export { getProductBySlugPublic, getRelatedProductsPublic } from './product-detail-service.js';
 
 export { getHomePageData } from './home-service.js';

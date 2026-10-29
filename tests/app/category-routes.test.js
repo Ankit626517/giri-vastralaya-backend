@@ -369,13 +369,10 @@ test('Public tree and GET /:slug hide categories whose parent or ancestor is ina
   assert.equal(tree[0].children[0].slug, 'root-active-child-active');
 
   // 2. GET /:slug for child of inactive parent throws 404
-  await assert.rejects(
-    () => getCategoryBySlug('root-inactive-child'),
-    {
-      code: 'CATEGORY_NOT_FOUND',
-      statusCode: 404,
-    },
-  );
+  await assert.rejects(() => getCategoryBySlug('root-inactive-child'), {
+    code: 'CATEGORY_NOT_FOUND',
+    statusCode: 404,
+  });
 
   // 3. GET /:slug for valid active category with active parent succeeds
   const activeDetail = await getCategoryBySlug('root-active-child-active');
@@ -389,7 +386,9 @@ test('Slug uniqueness survives race conditions via retry on duplicate key error 
     save: async function () {
       attemptCount += 1;
       if (attemptCount === 1) {
-        const error = new Error('E11000 duplicate key error collection: categories index: slug_1 dup key');
+        const error = new Error(
+          'E11000 duplicate key error collection: categories index: slug_1 dup key',
+        );
         error.code = 11000;
         error.keyPattern = { slug: 1 };
         throw error;
@@ -472,13 +471,10 @@ test('Category deletion is blocked when active children exist and soft deletes o
 
   // Has active children -> blocked
   Category.countDocuments = async () => 2;
-  await assert.rejects(
-    () => deleteCategory(cat._id),
-    {
-      code: 'HAS_ACTIVE_CHILDREN',
-      statusCode: 400,
-    },
-  );
+  await assert.rejects(() => deleteCategory(cat._id), {
+    code: 'HAS_ACTIVE_CHILDREN',
+    statusCode: 400,
+  });
 
   // No active children -> succeeds with soft delete
   Category.countDocuments = async () => 0;
@@ -557,11 +553,8 @@ test('GET /api/v1/categories validates empty query and rejects unknown query par
   assert.equal(successRes.body.success, true);
 
   // 2. Failure case with unexpected query parameters
-  const errorRes = await request(app)
-    .get('/api/v1/categories?unexpectedParam=hostile')
-    .expect(400);
+  const errorRes = await request(app).get('/api/v1/categories?unexpectedParam=hostile').expect(400);
 
   assert.equal(errorRes.body.success, false);
   assert.equal(errorRes.body.code, 'VALIDATION_ERROR');
 });
-

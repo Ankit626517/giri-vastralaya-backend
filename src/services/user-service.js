@@ -50,11 +50,7 @@ export const updateProfile = async (userId, updates) => {
     throw new AppError('Authentication is no longer valid', 401, 'AUTHENTICATION_INVALID');
   }
 
-  if (
-    updates.avatarKey !== undefined &&
-    oldAvatarKey &&
-    oldAvatarKey !== updates.avatarKey
-  ) {
+  if (updates.avatarKey !== undefined && oldAvatarKey && oldAvatarKey !== updates.avatarKey) {
     try {
       await deleteObject({ key: oldAvatarKey, isPrivate: false });
     } catch (error) {
@@ -135,4 +131,3 @@ export const revokeOtherUserSessions = async ({ userId, currentRefreshToken }) =
 
   return { revokedCount: result.modifiedCount };
 };
-

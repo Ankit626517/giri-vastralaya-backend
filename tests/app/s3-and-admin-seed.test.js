@@ -206,10 +206,7 @@ test('POST /api/v1/uploads/avatar validates payload and generates presigned URL'
 
   assert.equal(successResponse.body.success, true);
   assert.equal(typeof successResponse.body.data.uploadUrl, 'string');
-  assert.match(
-    successResponse.body.data.key,
-    /^avatars\/user-upload-123\/[0-9a-f-]{36}\.webp$/,
-  );
+  assert.match(successResponse.body.data.key, /^avatars\/user-upload-123\/[0-9a-f-]{36}\.webp$/);
   assert.equal(successResponse.body.data.expiresIn, 900);
 });
 
@@ -332,7 +329,9 @@ test('PATCH /api/v1/users/me enforces avatar ownership and deletes old avatar on
       .expect(200);
 
     assert.equal(replaceResponse.body.data.user.avatarKey, newAvatarKey);
-    assert.deepEqual(deletedKeys, [`avatars/${currentUserId}/11111111-1111-1111-1111-111111111111.png`]);
+    assert.deepEqual(deletedKeys, [
+      `avatars/${currentUserId}/11111111-1111-1111-1111-111111111111.png`,
+    ]);
 
     // 4. Removes avatar by setting avatarKey: null -> previous avatar is deleted from S3
     const removeResponse = await request(app)
@@ -350,4 +349,3 @@ test('PATCH /api/v1/users/me enforces avatar ownership and deletes old avatar on
     s3Client.send = originalS3Send;
   }
 });
-

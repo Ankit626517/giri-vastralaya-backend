@@ -26,29 +26,13 @@ const router = Router();
 router.use(protect);
 router.use(authorize('admin'));
 
-router.post(
-  '/',
-  validate(createProductRequestSchema),
-  asyncHandler(createProduct),
-);
+router.post('/', validate(createProductRequestSchema), asyncHandler(createProduct));
 
-router.get(
-  '/',
-  validate(listProductsAdminQuerySchema),
-  asyncHandler(listProductsAdmin),
-);
+router.get('/', validate(listProductsAdminQuerySchema), asyncHandler(listProductsAdmin));
 
-router.get(
-  '/:id',
-  validate(productIdParamSchema),
-  asyncHandler(getProductByIdAdmin),
-);
+router.get('/:id', validate(productIdParamSchema), asyncHandler(getProductByIdAdmin));
 
-router.patch(
-  '/:id',
-  validate(updateProductRequestSchema),
-  asyncHandler(updateProduct),
-);
+router.patch('/:id', validate(updateProductRequestSchema), asyncHandler(updateProduct));
 
 router.patch(
   '/:id/active',
@@ -62,11 +46,6 @@ router.patch(
   asyncHandler(updateVariantStock),
 );
 
-router.delete(
-  '/:id',
-  validate(productIdParamSchema),
-  asyncHandler(softDeleteProduct),
-);
+router.delete('/:id', validate(productIdParamSchema), asyncHandler(softDeleteProduct));
 
 export default router;
-

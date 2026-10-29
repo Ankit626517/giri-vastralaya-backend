@@ -24,9 +24,7 @@ export const getSubtreeHeight = async (categoryId) => {
     return 1;
   }
 
-  const childHeights = await Promise.all(
-    children.map((child) => getSubtreeHeight(child._id)),
-  );
+  const childHeights = await Promise.all(children.map((child) => getSubtreeHeight(child._id)));
 
   return 1 + Math.max(...childHeights);
 };
@@ -48,9 +46,7 @@ const formatCategoryWithCounter = (baseSlug, counter) => {
   const suffix = `-${counter}`;
   const maxBaseLen = 80 - suffix.length;
   const truncatedBase =
-    baseSlug.length > maxBaseLen
-      ? baseSlug.slice(0, maxBaseLen).replace(/-+$/, '')
-      : baseSlug;
+    baseSlug.length > maxBaseLen ? baseSlug.slice(0, maxBaseLen).replace(/-+$/, '') : baseSlug;
 
   return `${truncatedBase}${suffix}`;
 };
@@ -85,10 +81,7 @@ export const saveCategoryWithSlugRetry = async (categoryDoc, baseSlug) => {
     try {
       return await categoryDoc.save();
     } catch (error) {
-      if (
-        error.code === 11000 &&
-        (error.keyPattern?.slug || error.message?.includes('slug'))
-      ) {
+      if (error.code === 11000 && (error.keyPattern?.slug || error.message?.includes('slug'))) {
         attempts += 1;
         counter += 1;
         categoryDoc.slug = formatCategoryWithCounter(baseSlug, counter);
@@ -166,11 +159,7 @@ export const updateCategory = async (id, updates) => {
   if (updates.parent !== undefined) {
     if (updates.parent !== null) {
       if (updates.parent.toString() === id.toString()) {
-        throw new AppError(
-          'A category cannot be its own parent',
-          400,
-          'CIRCULAR_DEPENDENCY',
-        );
+        throw new AppError('A category cannot be its own parent', 400, 'CIRCULAR_DEPENDENCY');
       }
 
       const targetParent = await Category.findOne({
@@ -347,9 +336,7 @@ export const getActiveCategoryBranchIds = async (slug) => {
 
   while (queue.length > 0) {
     const parentId = queue.shift();
-    const children = categories.filter(
-      (c) => c.parent && c.parent.toString() === parentId,
-    );
+    const children = categories.filter((c) => c.parent && c.parent.toString() === parentId);
     for (const child of children) {
       resultIds.push(child._id);
       queue.push(child._id.toString());
@@ -445,7 +432,6 @@ export const getActiveTopLevelCategoriesWithSubtreeIds = async () => {
 };
 
 export const getCategoryTree = async () => {
-
   const categories = await Category.find({
     isDeleted: false,
     isActive: true,

@@ -10,7 +10,10 @@ export const backfillEffectivePrice = async () => {
   logger.info('Starting effective price backfill...');
   console.log('🔄 Starting effective price backfill for products...');
 
-  const products = await Product.find({}, 'basePrice discountPrice variants minEffectivePrice maxEffectivePrice').lean();
+  const products = await Product.find(
+    {},
+    'basePrice discountPrice variants minEffectivePrice maxEffectivePrice',
+  ).lean();
   let updatedCount = 0;
   let alreadyUpToDateCount = 0;
 
@@ -29,7 +32,7 @@ export const backfillEffectivePrice = async () => {
             minEffectivePrice,
             maxEffectivePrice,
           },
-        }
+        },
       );
       updatedCount += 1;
     } else {
@@ -38,10 +41,10 @@ export const backfillEffectivePrice = async () => {
   }
 
   logger.info(
-    `Effective price backfill completed. Total: ${products.length}, Updated: ${updatedCount}, Up-to-date: ${alreadyUpToDateCount}`
+    `Effective price backfill completed. Total: ${products.length}, Updated: ${updatedCount}, Up-to-date: ${alreadyUpToDateCount}`,
   );
   console.log(
-    `✅ Effective price backfill completed: ${products.length} inspected, ${updatedCount} updated, ${alreadyUpToDateCount} unchanged.`
+    `✅ Effective price backfill completed: ${products.length} inspected, ${updatedCount} updated, ${alreadyUpToDateCount} unchanged.`,
   );
 
   return {

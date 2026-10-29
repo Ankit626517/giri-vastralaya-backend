@@ -10,8 +10,8 @@
   "scripts": {
     "backfill:effective-price": "node scripts/backfill-effective-price.js",
     "dev": "node --watch src/server/server.js",
-    "format": "prettier --write .",
-    "format:check": "prettier --check .",
+    "format": "prettier --write src scripts tests eslint.config.js package.json",
+    "format:check": "prettier --check src scripts tests eslint.config.js package.json",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "migrate:indexes": "node scripts/migrate-indexes.js",

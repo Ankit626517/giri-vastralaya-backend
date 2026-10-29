@@ -62,7 +62,10 @@ export const registerUser = async ({ name, email, password, phone }) => {
   }
 
   try {
-    const verificationUrl = new URL(`/verify-email/${verificationToken}`, getClientUrl()).toString();
+    const verificationUrl = new URL(
+      `/verify-email/${verificationToken}`,
+      getClientUrl(),
+    ).toString();
     await emailService.sendVerificationEmail({ recipient: user.email, verificationUrl });
   } catch {
     logger.error({
@@ -87,7 +90,8 @@ const createSession = async (user, deviceInfo) => {
   return refreshToken;
 };
 
-const invalidRefreshToken = () => new AppError('Invalid refresh token', 401, 'INVALID_REFRESH_TOKEN');
+const invalidRefreshToken = () =>
+  new AppError('Invalid refresh token', 401, 'INVALID_REFRESH_TOKEN');
 
 export const loginUser = async ({ email, password, deviceInfo }) => {
   const genericCredentialsError = () =>
@@ -310,7 +314,10 @@ export const resendVerificationEmail = async (email) => {
     );
     await user.save({ validateBeforeSave: false });
 
-    const verificationUrl = new URL(`/verify-email/${verificationToken}`, getClientUrl()).toString();
+    const verificationUrl = new URL(
+      `/verify-email/${verificationToken}`,
+      getClientUrl(),
+    ).toString();
     await emailService.sendVerificationEmail({ recipient: user.email, verificationUrl });
   } catch {
     user.emailVerificationTokenHash = undefined;
@@ -401,5 +408,3 @@ export const loginWithGoogle = async ({ idToken, deviceInfo }) => {
     user: toPublicUser(user),
   };
 };
-
-

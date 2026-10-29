@@ -1,4 +1,3 @@
-
 import app from '../app/app.js';
 import { connectDatabase, disconnectDatabase } from '../config/database.js';
 import { getPort, validateRequiredEnv } from '../config/env.js';
@@ -61,7 +60,9 @@ export const startServer = async () => {
   const port = getPort();
 
   const server = app.listen(port, () => {
-    logger.info(`Server started successfully on port ${port} (env: ${process.env.NODE_ENV || 'development'})`);
+    logger.info(
+      `Server started successfully on port ${port} (env: ${process.env.NODE_ENV || 'development'})`,
+    );
     logger.info(`Server URL: http://localhost:${port}`);
   });
 
@@ -79,4 +80,3 @@ if (process.env.NODE_ENV !== 'test') {
     process.exitCode = 1;
   });
 }
-

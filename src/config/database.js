@@ -9,4 +9,3 @@ export const connectDatabase = async () => {
 export const disconnectDatabase = async () => {
   await mongoose.disconnect();
 };
-

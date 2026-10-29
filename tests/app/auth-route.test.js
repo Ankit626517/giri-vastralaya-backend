@@ -63,7 +63,10 @@ test('POST /api/v1/auth/register returns field errors for invalid input', async 
     .expect(400);
 
   assert.equal(response.body.code, 'VALIDATION_ERROR');
-  assert.equal(response.body.errors.some((error) => error.field === 'body.email'), true);
+  assert.equal(
+    response.body.errors.some((error) => error.field === 'body.email'),
+    true,
+  );
 });
 
 test('POST /api/v1/auth/register rejects a duplicate email', async () => {

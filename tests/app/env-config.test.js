@@ -100,10 +100,7 @@ test('In production mode, validateRequiredEnv requires all critical variables an
         () => validateRequiredEnv(),
         (err) => {
           assert.equal(err instanceof Error, true);
-          assert.equal(
-            err.message,
-            `Missing required environment variable in production: ${key}`,
-          );
+          assert.equal(err.message, `Missing required environment variable in production: ${key}`);
           // Crucial security check: ensures error message never leaks any variable value
           assert.equal(
             err.message.includes('prod-access-secret'),

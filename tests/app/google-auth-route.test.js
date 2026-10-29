@@ -133,13 +133,13 @@ test.after(() => {
 });
 
 test('POST /api/v1/auth/google validates input and rejects missing idToken', async () => {
-  const response = await request(app)
-    .post('/api/v1/auth/google')
-    .send({})
-    .expect(400);
+  const response = await request(app).post('/api/v1/auth/google').send({}).expect(400);
 
   assert.equal(response.body.code, 'VALIDATION_ERROR');
-  assert.equal(response.body.errors.some((e) => e.field === 'body.idToken'), true);
+  assert.equal(
+    response.body.errors.some((e) => e.field === 'body.idToken'),
+    true,
+  );
 });
 
 test('POST /api/v1/auth/google rejects invalid Google token with 401', async () => {
@@ -153,7 +153,10 @@ test('POST /api/v1/auth/google rejects invalid Google token with 401', async () 
     .expect(401);
 
   assert.equal(response.body.code, 'INVALID_GOOGLE_TOKEN');
-  assert.equal(loggedErrors.some((e) => JSON.stringify(e).includes('invalid.google.token')), false);
+  assert.equal(
+    loggedErrors.some((e) => JSON.stringify(e).includes('invalid.google.token')),
+    false,
+  );
 });
 
 test('POST /api/v1/auth/google creates a brand new user and issues auth session and welcome email', async () => {

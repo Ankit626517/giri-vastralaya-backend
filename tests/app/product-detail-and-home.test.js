@@ -21,12 +21,8 @@ const { default: app } = await import('../../src/app/app.js');
 const { default: Category } = await import('../../src/models/category-model.js');
 const { default: Product } = await import('../../src/models/product-model.js');
 const { default: ProcessedImage } = await import('../../src/models/processed-image-model.js');
-const { resolveProductImageDetails } = await import(
-  '../../src/services/product-service.js'
-);
-const { createProductRequestSchema } = await import(
-  '../../src/validators/product-schema.js'
-);
+const { resolveProductImageDetails } = await import('../../src/services/product-service.js');
+const { createProductRequestSchema } = await import('../../src/validators/product-schema.js');
 const { MAX_PRODUCT_IMAGES } = await import('../../src/constants/product-constants.js');
 const { invalidateCategoryCache } = await import('../../src/services/category-service.js');
 
@@ -203,15 +199,10 @@ test('GET /api/v1/products/:slug returns 200 with explicit whitelist and SEO blo
     lean: async () => mock,
   });
 
-  const res = await request(app)
-    .get('/api/v1/products/pure-linen-mandarin-shirt')
-    .expect(200);
+  const res = await request(app).get('/api/v1/products/pure-linen-mandarin-shirt').expect(200);
 
   // Cache-Control header check
-  assert.equal(
-    res.headers['cache-control'],
-    'public, max-age=120, stale-while-revalidate=60',
-  );
+  assert.equal(res.headers['cache-control'], 'public, max-age=120, stale-while-revalidate=60');
 
   const product = res.body.data.product;
 
@@ -295,9 +286,7 @@ test('GET /api/v1/products/:slug returns 404 for missing, inactive, deleted, or 
 
   // 1. Missing product
   Product.findOne = () => ({ lean: async () => null });
-  const missingRes = await request(app)
-    .get('/api/v1/products/does-not-exist')
-    .expect(404);
+  const missingRes = await request(app).get('/api/v1/products/does-not-exist').expect(404);
   assert.equal(missingRes.body.code, 'NOT_FOUND');
   assert.equal(missingRes.body.message, 'Product not found');
 
@@ -305,18 +294,14 @@ test('GET /api/v1/products/:slug returns 404 for missing, inactive, deleted, or 
   Product.findOne = () => ({
     lean: async () => createMockProduct({ isActive: false }),
   });
-  const inactiveRes = await request(app)
-    .get('/api/v1/products/inactive-product')
-    .expect(404);
+  const inactiveRes = await request(app).get('/api/v1/products/inactive-product').expect(404);
   assert.equal(inactiveRes.body.code, 'NOT_FOUND');
 
   // 3. Soft-deleted product
   Product.findOne = () => ({
     lean: async () => createMockProduct({ isDeleted: true }),
   });
-  const deletedRes = await request(app)
-    .get('/api/v1/products/deleted-product')
-    .expect(404);
+  const deletedRes = await request(app).get('/api/v1/products/deleted-product').expect(404);
   assert.equal(deletedRes.body.code, 'NOT_FOUND');
 
   // 4. Product belonging to category with inactive ancestor chain (inactive-sub under inactive-branch)
@@ -412,10 +397,7 @@ test('GET /api/v1/products/:slug/related ranks by shared tags, popularity, and f
     .get('/api/v1/products/pure-linen-mandarin-shirt/related')
     .expect(200);
 
-  assert.equal(
-    res.headers['cache-control'],
-    'public, max-age=120, stale-while-revalidate=60',
-  );
+  assert.equal(res.headers['cache-control'], 'public, max-age=120, stale-while-revalidate=60');
 
   const related = res.body.data.products;
   assert.equal(related.length, 4);
@@ -463,19 +445,13 @@ test('GET /api/v1/home returns trending, newArrivals, and top-level categories w
       limit: () => ({
         lean: async () => {
           if (filter.isFeatured) {
-            return [
-              mockProductDoc('1', 'Featured Top', true, 1, 10),
-            ];
+            return [mockProductDoc('1', 'Featured Top', true, 1, 10)];
           }
           if (filter._id?.$nin) {
-            return [
-              mockProductDoc('2', 'Popular Fill', false, 0, 5),
-            ];
+            return [mockProductDoc('2', 'Popular Fill', false, 0, 5)];
           }
           if (filter['variants.stock']) {
-            return [
-              mockProductDoc('3', 'New Arrival', false, 0, 8),
-            ];
+            return [mockProductDoc('3', 'New Arrival', false, 0, 8)];
           }
           return [];
         },
@@ -491,10 +467,7 @@ test('GET /api/v1/home returns trending, newArrivals, and top-level categories w
 
   const res = await request(app).get('/api/v1/home').expect(200);
 
-  assert.equal(
-    res.headers['cache-control'],
-    'public, max-age=120, stale-while-revalidate=60',
-  );
+  assert.equal(res.headers['cache-control'], 'public, max-age=120, stale-while-revalidate=60');
 
   const { trending, newArrivals, categories } = res.body.data;
 
@@ -518,9 +491,7 @@ test('GET /api/v1/home returns trending, newArrivals, and top-level categories w
 
 test('Public detail, related, and home reject unexpected query parameters', async () => {
   // 1. /products/:slug?unknown=1
-  const slugRes = await request(app)
-    .get('/api/v1/products/any-slug?unknown=1')
-    .expect(400);
+  const slugRes = await request(app).get('/api/v1/products/any-slug?unknown=1').expect(400);
   assert.equal(slugRes.body.code, 'VALIDATION_ERROR');
 
   // 2. /products/:slug/related?unknown=1
@@ -666,7 +637,10 @@ test('resolveProductImageDetails reads server-side dimensions from ProcessedImag
     // key2 used validated client fallback
     assert.deepEqual(details[1], { key: key2, width: 800, height: 1067 });
     // removedKey is not in the output
-    assert.equal(details.some((d) => d.key === removedKey), false);
+    assert.equal(
+      details.some((d) => d.key === removedKey),
+      false,
+    );
   } finally {
     ProcessedImage.find = originalProcessedFind;
   }

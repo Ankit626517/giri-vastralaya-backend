@@ -56,9 +56,7 @@ export const getHomePageData = async () => {
         (sum, catId) => sum + (countMap.get(catId) || 0),
         0,
       );
-      const imageUrl = category.imageKey
-        ? await getPublicUrl(category.imageKey)
-        : null;
+      const imageUrl = category.imageKey ? await getPublicUrl(category.imageKey) : null;
 
       return {
         id: category._id.toString(),

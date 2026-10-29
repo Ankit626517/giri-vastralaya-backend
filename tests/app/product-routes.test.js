@@ -510,7 +510,9 @@ test('POST /api/v1/admin/products creates product successfully with unique slug 
   Product.prototype.save = async function () {
     attempt += 1;
     if (attempt === 1) {
-      const collisionErr = new Error('E11000 duplicate key error collection: products index: slug_1 dup key');
+      const collisionErr = new Error(
+        'E11000 duplicate key error collection: products index: slug_1 dup key',
+      );
       collisionErr.code = 11000;
       collisionErr.keyPattern = { slug: 1 };
       throw collisionErr;
@@ -728,7 +730,11 @@ test('PATCH /api/v1/admin/products/:id atomic conditional concurrency: two paral
   ]);
 
   const statuses = [res1.status, res2.status].sort();
-  assert.deepEqual(statuses, [200, 409], 'Exactly one request must succeed and the other must receive 409');
+  assert.deepEqual(
+    statuses,
+    [200, 409],
+    'Exactly one request must succeed and the other must receive 409',
+  );
 
   const conflictRes = res1.status === 409 ? res1 : res2;
   assert.equal(conflictRes.body.code, 'CONCURRENT_MODIFICATION');
@@ -785,7 +791,11 @@ test('PATCH /api/v1/admin/products/:id does not regenerate slug on title change 
 
   assert.equal(resNoRegen.body.success, true);
   assert.equal(capturedSet.title, 'New Title Shirt');
-  assert.equal(capturedSet.slug, undefined, 'Slug must not be modified when regenerateSlug is omitted');
+  assert.equal(
+    capturedSet.slug,
+    undefined,
+    'Slug must not be modified when regenerateSlug is omitted',
+  );
 
   // 2. Title change with regenerateSlug: true -> slug is updated
   const resWithRegen = await request(app)
@@ -904,7 +914,8 @@ test('PATCH /api/v1/admin/products/:id variant rules: matches by _id, rejects st
   };
 
   Product.findOne = async (query) => {
-    if (query._id === mockProduct._id) return { ...mockProduct, variants: [...mockProduct.variants] };
+    if (query._id === mockProduct._id)
+      return { ...mockProduct, variants: [...mockProduct.variants] };
     return null;
   };
 
@@ -1232,7 +1243,8 @@ test('PATCH /api/v1/admin/products/:id deletes S3 image variants of removed keys
   };
 
   Product.findOne = async (query) => {
-    if (query._id === existingProduct._id) return { ...existingProduct, variants: [...existingProduct.variants] };
+    if (query._id === existingProduct._id)
+      return { ...existingProduct, variants: [...existingProduct.variants] };
     return null;
   };
 
@@ -1267,7 +1279,10 @@ test('PATCH /api/v1/admin/products/:id deletes S3 image variants of removed keys
     // key1 was deleted
     assert.ok(deletedS3Keys.some((k) => k.includes('11111111-1111-1111-1111-111111111111')));
     // key2 was NOT deleted because a soft-deleted product references it
-    assert.equal(deletedS3Keys.some((k) => k.includes('22222222-2222-2222-2222-222222222222')), false);
+    assert.equal(
+      deletedS3Keys.some((k) => k.includes('22222222-2222-2222-2222-222222222222')),
+      false,
+    );
   } finally {
     s3Client.send = originalS3Send;
   }
@@ -1363,4 +1378,3 @@ test('PATCH /api/v1/admin/products/:id/active toggles visibility when product is
   assert.equal(explicitRes.body.success, true);
   assert.equal(explicitRes.body.data.product.isActive, true);
 });
-

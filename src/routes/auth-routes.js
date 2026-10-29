@@ -12,7 +12,10 @@ import {
   verify,
 } from '../controllers/auth-controller.js';
 import { asyncHandler } from '../utils/async-handler.js';
-import { authRateLimitMiddleware, refreshRateLimitMiddleware } from '../middlewares/security-middleware.js';
+import {
+  authRateLimitMiddleware,
+  refreshRateLimitMiddleware,
+} from '../middlewares/security-middleware.js';
 import { validate } from '../middlewares/validation-middleware.js';
 import {
   emptyAuthRequestSchema,
@@ -27,10 +30,20 @@ import {
 
 const router = Router();
 
-router.post('/register', authRateLimitMiddleware, validate(registerRequestSchema), asyncHandler(register));
+router.post(
+  '/register',
+  authRateLimitMiddleware,
+  validate(registerRequestSchema),
+  asyncHandler(register),
+);
 
 router.post('/login', authRateLimitMiddleware, validate(loginRequestSchema), asyncHandler(login));
-router.post('/google', authRateLimitMiddleware, validate(googleLoginRequestSchema), asyncHandler(googleLogin));
+router.post(
+  '/google',
+  authRateLimitMiddleware,
+  validate(googleLoginRequestSchema),
+  asyncHandler(googleLogin),
+);
 router.post(
   '/refresh',
   refreshRateLimitMiddleware,

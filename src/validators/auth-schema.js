@@ -44,7 +44,9 @@ export const resetPasswordRequestSchema = z.object({
 
 export const verifyEmailRequestSchema = z.object({
   body: emptyObject,
-  params: z.object({ token: z.string().regex(/^[a-f0-9]{64}$/i, 'Invalid verification token') }).strict(),
+  params: z
+    .object({ token: z.string().regex(/^[a-f0-9]{64}$/i, 'Invalid verification token') })
+    .strict(),
   query: emptyObject,
 });
 
@@ -63,5 +65,3 @@ export const googleLoginRequestSchema = z.object({
   params: emptyObject,
   query: emptyObject,
 });
-
-

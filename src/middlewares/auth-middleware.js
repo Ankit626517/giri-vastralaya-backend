@@ -28,17 +28,19 @@ export const protect = asyncHandler(async (request, _response, next) => {
   next();
 });
 
-export const authorize = (...roles) => (request, _response, next) => {
-  if (!request.user) {
-    return next(new AppError('Authentication is required', 401, 'AUTHENTICATION_REQUIRED'));
-  }
+export const authorize =
+  (...roles) =>
+  (request, _response, next) => {
+    if (!request.user) {
+      return next(new AppError('Authentication is required', 401, 'AUTHENTICATION_REQUIRED'));
+    }
 
-  if (!roles.includes(request.user.role)) {
-    return next(new AppError('You are not allowed to perform this action', 403, 'FORBIDDEN'));
-  }
+    if (!roles.includes(request.user.role)) {
+      return next(new AppError('You are not allowed to perform this action', 403, 'FORBIDDEN'));
+    }
 
-  return next();
-};
+    return next();
+  };
 
 export const requireEmailVerified = (request, _response, next) => {
   if (!request.user) {
@@ -47,10 +49,13 @@ export const requireEmailVerified = (request, _response, next) => {
 
   if (!request.user.emailVerified) {
     return next(
-      new AppError('Email verification is required to access this resource', 403, 'EMAIL_NOT_VERIFIED'),
+      new AppError(
+        'Email verification is required to access this resource',
+        403,
+        'EMAIL_NOT_VERIFIED',
+      ),
     );
   }
 
   return next();
 };
-

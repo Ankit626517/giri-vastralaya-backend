@@ -71,11 +71,7 @@ export const resolveProductImageDetails = async (imageKeys = [], clientImageDeta
   });
 };
 
-export const cleanRemovedProductImages = async ({
-  productId,
-  currentImageKeys,
-  newImageKeys,
-}) => {
+export const cleanRemovedProductImages = async ({ productId, currentImageKeys, newImageKeys }) => {
   if (!currentImageKeys || !Array.isArray(currentImageKeys)) return;
   const removedKeys = currentImageKeys.filter((k) => !newImageKeys.includes(k));
 

@@ -35,15 +35,9 @@ test('POST /api/v1/auth/google uses the strict authentication rate limit', async
     throw new AppError('Google authentication failed', 401, 'INVALID_GOOGLE_TOKEN');
   };
 
-  await request(app)
-    .post('/api/v1/auth/google')
-    .send({ idToken: 'token-1' })
-    .expect(401);
+  await request(app).post('/api/v1/auth/google').send({ idToken: 'token-1' }).expect(401);
 
-  await request(app)
-    .post('/api/v1/auth/google')
-    .send({ idToken: 'token-2' })
-    .expect(401);
+  await request(app).post('/api/v1/auth/google').send({ idToken: 'token-2' }).expect(401);
 
   const response = await request(app)
     .post('/api/v1/auth/google')

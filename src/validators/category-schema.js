@@ -11,13 +11,10 @@ const categoryImageKeySchema = z
   .refine((val) => !val.includes('..') && !val.includes('\\'), {
     message: 'imageKey must not contain path traversal (..) or backslashes',
   })
-  .refine(
-    (val) => /^categories\/[a-zA-Z0-9_/-]+\.(jpg|jpeg|png|webp)$/i.test(val),
-    {
-      message:
-        'imageKey must start with categories/ and have a valid image extension (.jpg, .jpeg, .png, .webp)',
-    },
-  )
+  .refine((val) => /^categories\/[a-zA-Z0-9_/-]+\.(jpg|jpeg|png|webp)$/i.test(val), {
+    message:
+      'imageKey must start with categories/ and have a valid image extension (.jpg, .jpeg, .png, .webp)',
+  })
   .nullable()
   .optional();
 
@@ -118,4 +115,3 @@ export const getCategoryTreeRequestSchema = z.object({
   params: emptyObject,
   query: emptyObject,
 });
-

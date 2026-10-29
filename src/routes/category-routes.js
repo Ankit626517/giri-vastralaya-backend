@@ -1,9 +1,6 @@
 import { Router } from 'express';
 
-import {
-  getCategoryBySlug,
-  getCategoryTree,
-} from '../controllers/category-controller.js';
+import { getCategoryBySlug, getCategoryTree } from '../controllers/category-controller.js';
 import { validate } from '../middlewares/validation-middleware.js';
 import { asyncHandler } from '../utils/async-handler.js';
 import {

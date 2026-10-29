@@ -20,13 +20,9 @@ process.env.RATE_LIMIT_WINDOW_MS = '60000';
 const { default: app } = await import('../../src/app/app.js');
 const { default: Category } = await import('../../src/models/category-model.js');
 const { default: Product } = await import('../../src/models/product-model.js');
-const { computeProductEffectivePrices } = await import(
-  '../../src/services/product-service.js'
-);
-const {
-  getActiveCategoryBranchIds,
-  invalidateCategoryCache,
-} = await import('../../src/services/category-service.js');
+const { computeProductEffectivePrices } = await import('../../src/services/product-service.js');
+const { getActiveCategoryBranchIds, invalidateCategoryCache } =
+  await import('../../src/services/category-service.js');
 const { sanitizeSearchQuery } = await import('../../src/validators/product-query-schema.js');
 const { backfillEffectivePrice } = await import('../../scripts/backfill-effective-price.js');
 
@@ -121,9 +117,7 @@ test('GET /api/v1/products is publicly accessible without authentication', async
 
 test('Validation: Rejects unknown query parameters, invalid sorts, and excessive pagination', async () => {
   // 1. Unknown param
-  const unknownParamRes = await request(app)
-    .get('/api/v1/products?unknownParam=true')
-    .expect(400);
+  const unknownParamRes = await request(app).get('/api/v1/products?unknownParam=true').expect(400);
   assert.equal(unknownParamRes.body.code, 'VALIDATION_ERROR');
 
   // 2. Invalid sort
@@ -133,9 +127,7 @@ test('Validation: Rejects unknown query parameters, invalid sorts, and excessive
   assert.equal(invalidSortRes.body.code, 'VALIDATION_ERROR');
 
   // 3. Relevance sort without search query q
-  const relevanceNoQRes = await request(app)
-    .get('/api/v1/products?sort=relevance')
-    .expect(400);
+  const relevanceNoQRes = await request(app).get('/api/v1/products?sort=relevance').expect(400);
   assert.equal(relevanceNoQRes.body.code, 'VALIDATION_ERROR');
 
   // 4. page * limit > 10000 cap
@@ -145,7 +137,7 @@ test('Validation: Rejects unknown query parameters, invalid sorts, and excessive
   assert.equal(deepPagingRes.body.code, 'VALIDATION_ERROR');
   assert.ok(
     deepPagingRes.body.errors?.some((e) => e.message.includes('10,000')),
-    'Expected 10,000 cap validation message in errors'
+    'Expected 10,000 cap validation message in errors',
   );
 
   // 5. minPrice > maxPrice
@@ -189,9 +181,7 @@ test('Same-variant filter ($elemMatch): Red in L and Blue in M must NOT match si
                 minEffectivePrice: 150000,
                 maxEffectivePrice: 150000,
                 createdAt: new Date(),
-                imageKeys: [
-                  'products/prod-img-11111111-1111-1111-1111-111111111111-large.webp',
-                ],
+                imageKeys: ['products/prod-img-11111111-1111-1111-1111-111111111111-large.webp'],
                 variants: [
                   { color: 'Red', size: 'L', stock: 10, sku: 'SKU-RED-L' },
                   { color: 'Blue', size: 'M', stock: 10, sku: 'SKU-BLU-M' },
@@ -205,9 +195,7 @@ test('Same-variant filter ($elemMatch): Red in L and Blue in M must NOT match si
     };
   };
 
-  await request(app)
-    .get('/api/v1/products?size=M&color=Red&inStock=true')
-    .expect(200);
+  await request(app).get('/api/v1/products?size=M&color=Red&inStock=true').expect(200);
 
   // Assert that $elemMatch is used on variants
   assert.ok(capturedFilter.variants?.$elemMatch);
@@ -226,9 +214,7 @@ test('Same-variant filter ($elemMatch): Red in L and Blue in M must NOT match si
   const elemMatch = capturedFilter.variants.$elemMatch;
   const matches = product.variants.some((v) => {
     const sizeOk = !elemMatch.size || elemMatch.size.$in.includes(v.size);
-    const colorOk =
-      !elemMatch.color ||
-      elemMatch.color.$in.some((regex) => regex.test(v.color));
+    const colorOk = !elemMatch.color || elemMatch.color.$in.some((regex) => regex.test(v.color));
     const stockOk = !elemMatch.stock || v.stock > 0;
     return sizeOk && colorOk && stockOk;
   });
@@ -236,7 +222,7 @@ test('Same-variant filter ($elemMatch): Red in L and Blue in M must NOT match si
   assert.equal(
     matches,
     false,
-    'Product with Red in L and Blue in M must NOT match size=M and color=Red'
+    'Product with Red in L and Blue in M must NOT match size=M and color=Red',
   );
 });
 
@@ -278,9 +264,7 @@ test('Price range behavior & card display: "from" price, hasVariantPricing, and 
                 'products/prod-img-22222222-2222-2222-2222-222222222222-large.webp',
                 'products/prod-img-33333333-3333-3333-3333-333333333333-large.webp', // 3rd image must be excluded
               ],
-              variants: [
-                { color: 'Red', colorHex: '#FF0000', size: 'FREE', stock: 3, sku: 'S1' },
-              ],
+              variants: [{ color: 'Red', colorHex: '#FF0000', size: 'FREE', stock: 3, sku: 'S1' }],
               category: mockCategories[2],
             },
           ],
@@ -431,7 +415,7 @@ test('Category filter: includes active descendants and hides inactive ancestor b
   assert.equal(
     inactiveBranchIds.length,
     0,
-    'Subcategory under inactive parent must be considered hidden with 0 branch IDs'
+    'Subcategory under inactive parent must be considered hidden with 0 branch IDs',
   );
 
   // 3. Querying with inactive category returns empty product list immediately
@@ -545,9 +529,7 @@ test('Color filter escapes hostile regex values, anchors (^...$), and limits cou
   };
 
   // 1. Hostile regex value (a+)+$ and wildcard .*
-  await request(app)
-    .get('/api/v1/products?color=%28a%2B%29%2B%24,.*')
-    .expect(200);
+  await request(app).get('/api/v1/products?color=%28a%2B%29%2B%24,.*').expect(200);
 
   const elemMatch = capturedFilter.variants.$elemMatch;
   assert.ok(elemMatch.color);
@@ -613,9 +595,7 @@ test('Size filter normalizes lowercase size to uppercase and limits count/length
   assert.deepEqual(capturedFilter.variants.$elemMatch.size, { $in: ['S', 'XL'] });
 
   // 3. Reject size exceeding 10 characters
-  const longSizeRes = await request(app)
-    .get('/api/v1/products?size=EXTRA_EXTRA_LARGE')
-    .expect(400);
+  const longSizeRes = await request(app).get('/api/v1/products?size=EXTRA_EXTRA_LARGE').expect(400);
   assert.equal(longSizeRes.body.code, 'VALIDATION_ERROR');
 
   // 4. Reject more than 10 sizes

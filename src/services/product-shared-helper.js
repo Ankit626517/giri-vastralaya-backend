@@ -26,9 +26,7 @@ const formatProductSlugWithCounter = (baseSlug, counter) => {
   const suffix = `-${counter}`;
   const maxBaseLen = 100 - suffix.length;
   const truncatedBase =
-    baseSlug.length > maxBaseLen
-      ? baseSlug.slice(0, maxBaseLen).replace(/-+$/, '')
-      : baseSlug;
+    baseSlug.length > maxBaseLen ? baseSlug.slice(0, maxBaseLen).replace(/-+$/, '') : baseSlug;
 
   return `${truncatedBase}${suffix}`;
 };
@@ -63,10 +61,7 @@ export const saveProductWithSlugRetry = async (productDoc, baseSlug) => {
     try {
       return await productDoc.save();
     } catch (error) {
-      if (
-        error.code === 11000 &&
-        (error.keyPattern?.slug || error.message?.includes('slug'))
-      ) {
+      if (error.code === 11000 && (error.keyPattern?.slug || error.message?.includes('slug'))) {
         attempts += 1;
         counter += 1;
         productDoc.slug = formatProductSlugWithCounter(baseSlug, counter);
@@ -110,8 +105,7 @@ export const mapProductListingCard = async (doc, now = Date.now()) => {
   );
 
   // Price calculation
-  const effectivePrice =
-    doc.minEffectivePrice ?? (doc.discountPrice ?? doc.basePrice);
+  const effectivePrice = doc.minEffectivePrice ?? doc.discountPrice ?? doc.basePrice;
   const originalPrice = doc.basePrice;
   const hasVariantPricing =
     doc.minEffectivePrice !== undefined && doc.maxEffectivePrice !== undefined
@@ -147,13 +141,9 @@ export const mapProductListingCard = async (doc, now = Date.now()) => {
   }
 
   const lowStockCount =
-    totalStock > 0 && totalStock <= PRODUCT_LOW_STOCK_THRESHOLD
-      ? totalStock
-      : null;
+    totalStock > 0 && totalStock <= PRODUCT_LOW_STOCK_THRESHOLD ? totalStock : null;
 
-  const isNew = doc.createdAt
-    ? now - new Date(doc.createdAt).getTime() <= newThresholdMs
-    : false;
+  const isNew = doc.createdAt ? now - new Date(doc.createdAt).getTime() <= newThresholdMs : false;
 
   return {
     id: doc._id.toString(),

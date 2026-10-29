@@ -24,29 +24,13 @@ const router = Router();
 router.use(protect);
 router.use(authorize('admin'));
 
-router.post(
-  '/',
-  validate(createCategoryRequestSchema),
-  asyncHandler(createCategory),
-);
+router.post('/', validate(createCategoryRequestSchema), asyncHandler(createCategory));
 
-router.get(
-  '/',
-  validate(listCategoriesQuerySchema),
-  asyncHandler(listCategoriesAdmin),
-);
+router.get('/', validate(listCategoriesQuerySchema), asyncHandler(listCategoriesAdmin));
 
-router.get(
-  '/:id',
-  validate(categoryIdParamSchema),
-  asyncHandler(getCategoryByIdAdmin),
-);
+router.get('/:id', validate(categoryIdParamSchema), asyncHandler(getCategoryByIdAdmin));
 
-router.patch(
-  '/:id',
-  validate(updateCategoryRequestSchema),
-  asyncHandler(updateCategory),
-);
+router.patch('/:id', validate(updateCategoryRequestSchema), asyncHandler(updateCategory));
 
 router.patch(
   '/:id/active',
@@ -54,10 +38,6 @@ router.patch(
   asyncHandler(toggleCategoryActive),
 );
 
-router.delete(
-  '/:id',
-  validate(categoryIdParamSchema),
-  asyncHandler(deleteCategory),
-);
+router.delete('/:id', validate(categoryIdParamSchema), asyncHandler(deleteCategory));
 
 export default router;

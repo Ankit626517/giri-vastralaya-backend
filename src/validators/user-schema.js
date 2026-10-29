@@ -49,4 +49,3 @@ export const emptyUserRequestSchema = z.object({
   params: emptyObject,
   query: emptyObject,
 });
-

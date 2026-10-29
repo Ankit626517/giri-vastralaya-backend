@@ -28,12 +28,9 @@ ProcessedImage.findOneAndUpdate = async () => ({});
 test.after(() => {
   ProcessedImage.findOneAndUpdate = originalProcessedImageFindOneAndUpdate;
 });
-const { deriveProductImageVariants } = await import(
-  '../../src/utils/product-image-helper.js'
-);
-const { resetActiveProcessingCount } = await import(
-  '../../src/services/image-processing-service.js'
-);
+const { deriveProductImageVariants } = await import('../../src/utils/product-image-helper.js');
+const { resetActiveProcessingCount } =
+  await import('../../src/services/image-processing-service.js');
 
 const adminId = '507f191e810c19729de860ea';
 const customerId = '507f191e810c19729de860eb';
@@ -241,18 +238,9 @@ test('Process real image: creates 3 WebP variants, strips EXIF, returns dimensio
 
     assert.equal(res.body.success, true);
     assert.equal(res.body.data.baseKey, `products/prod-img-${stagedUuid}`);
-    assert.equal(
-      res.body.data.keys.large,
-      `products/prod-img-${stagedUuid}-large.webp`,
-    );
-    assert.equal(
-      res.body.data.keys.medium,
-      `products/prod-img-${stagedUuid}-medium.webp`,
-    );
-    assert.equal(
-      res.body.data.keys.thumb,
-      `products/prod-img-${stagedUuid}-thumb.webp`,
-    );
+    assert.equal(res.body.data.keys.large, `products/prod-img-${stagedUuid}-large.webp`);
+    assert.equal(res.body.data.keys.medium, `products/prod-img-${stagedUuid}-medium.webp`);
+    assert.equal(res.body.data.keys.thumb, `products/prod-img-${stagedUuid}-thumb.webp`);
 
     // Returned dimensions of large image
     assert.equal(res.body.data.dimensions.width, 800);

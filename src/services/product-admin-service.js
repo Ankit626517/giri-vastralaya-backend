@@ -7,17 +7,10 @@ import {
   generateUniqueProductSlug,
   saveProductWithSlugRetry,
 } from './product-shared-helper.js';
-import {
-  cleanRemovedProductImages,
-  resolveProductImageDetails,
-} from './product-image-service.js';
+import { cleanRemovedProductImages, resolveProductImageDetails } from './product-image-service.js';
 import { applyProductVariantStockUpdate } from './product-stock-service.js';
 
-export const validateProductActivationRequirements = ({
-  imageKeys,
-  variants,
-  basePrice,
-}) => {
+export const validateProductActivationRequirements = ({ imageKeys, variants, basePrice }) => {
   if (!imageKeys || !Array.isArray(imageKeys) || imageKeys.length === 0) {
     throw new AppError(
       'An active product must have at least one product image',
@@ -132,12 +125,7 @@ export const getProductByIdAdmin = async (id) => {
   };
 };
 
-export const listProductsAdmin = async ({
-  page = 1,
-  limit = 20,
-  isActive,
-  category,
-} = {}) => {
+export const listProductsAdmin = async ({ page = 1, limit = 20, isActive, category } = {}) => {
   const filter = { isDeleted: false };
 
   if (isActive !== undefined) {
@@ -180,10 +168,7 @@ export const updateProduct = async (id, updateData) => {
   const setFields = {};
 
   // 1. Category validation if updating category
-  if (
-    updateData.category &&
-    updateData.category !== existingProduct.category.toString()
-  ) {
+  if (updateData.category && updateData.category !== existingProduct.category.toString()) {
     const category = await Category.findOne({
       _id: updateData.category,
       isDeleted: false,
@@ -225,11 +210,7 @@ export const updateProduct = async (id, updateData) => {
     effectiveDiscountPrice !== undefined &&
     effectiveDiscountPrice >= effectiveBasePrice
   ) {
-    throw new AppError(
-      'Discount price must be lower than base price',
-      400,
-      'INVALID_PRICE',
-    );
+    throw new AppError('Discount price must be lower than base price', 400, 'INVALID_PRICE');
   }
 
   if (updateData.basePrice !== undefined) {
@@ -290,10 +271,7 @@ export const updateProduct = async (id, updateData) => {
       updateData.imageDetails !== undefined
         ? updateData.imageDetails
         : existingProduct.imageDetails;
-    setFields.imageDetails = await resolveProductImageDetails(
-      targetImageKeys,
-      clientDetails,
-    );
+    setFields.imageDetails = await resolveProductImageDetails(targetImageKeys, clientDetails);
   }
   if (updateData.isFeatured !== undefined) setFields.isFeatured = updateData.isFeatured;
   if (updateData.featuredRank !== undefined) setFields.featuredRank = updateData.featuredRank;
@@ -373,8 +351,7 @@ export const toggleProductActive = async (id, explicitIsActive) => {
     throw new AppError('Product not found', 404, 'PRODUCT_NOT_FOUND');
   }
 
-  const targetActive =
-    explicitIsActive !== undefined ? explicitIsActive : !product.isActive;
+  const targetActive = explicitIsActive !== undefined ? explicitIsActive : !product.isActive;
 
   if (targetActive) {
     validateProductActivationRequirements({

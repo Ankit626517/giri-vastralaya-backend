@@ -22,13 +22,10 @@ const productImageKeySchema = z
   .refine((val) => !val.includes('..') && !val.includes('\\'), {
     message: 'imageKey must not contain path traversal (..) or backslashes',
   })
-  .refine(
-    (val) => PROCESSED_PRODUCT_IMAGE_REGEX.test(val),
-    {
-      message:
-        'imageKey must match processed product image format: products/prod-img-<uuid>-large.webp',
-    },
-  );
+  .refine((val) => PROCESSED_PRODUCT_IMAGE_REGEX.test(val), {
+    message:
+      'imageKey must match processed product image format: products/prod-img-<uuid>-large.webp',
+  });
 
 const imageDetailItemSchema = z
   .object({
@@ -57,8 +54,7 @@ const sizeSchema = z
   .max(10, 'Size must not exceed 10 characters')
   .transform((val) => val.toUpperCase())
   .refine((val) => SIZE_FORMAT_REGEX.test(val), {
-    message:
-      'Size must be 1 to 10 characters consisting of letters, numbers, hyphen, or slash',
+    message: 'Size must be 1 to 10 characters consisting of letters, numbers, hyphen, or slash',
   });
 
 const colorHexSchema = z
@@ -121,10 +117,7 @@ const sizeChartItemSchema = z
     chest: z.number().min(0, 'Chest measurement must be positive or zero'),
     waist: z.number().min(0, 'Waist measurement must be positive or zero'),
     length: z.number().min(0, 'Length measurement must be positive or zero'),
-    shoulder: z
-      .number()
-      .min(0, 'Shoulder measurement must be positive or zero')
-      .optional(),
+    shoulder: z.number().min(0, 'Shoulder measurement must be positive or zero').optional(),
     hip: z.number().min(0, 'Hip measurement must be positive or zero').optional(),
   })
   .strict();
@@ -134,9 +127,7 @@ export const createProductRequestSchema = z.object({
     .object({
       title: z.string().trim().min(1, 'Title is required').max(200),
       description: z.string().trim().min(1, 'Description is required').max(5000),
-      category: z
-        .string()
-        .regex(mongoIdRegex, 'Category must be a valid 24-character hex ID'),
+      category: z.string().regex(mongoIdRegex, 'Category must be a valid 24-character hex ID'),
       brand: z.string().trim().max(100).optional(),
       gender: z.enum(PRODUCT_GENDER, {
         errorMap: () => ({
@@ -254,10 +245,7 @@ export const listProductsAdminQuerySchema = z.object({
         .enum(['true', 'false'])
         .optional()
         .transform((val) => (val !== undefined ? val === 'true' : undefined)),
-      category: z
-        .string()
-        .regex(mongoIdRegex, 'Invalid category ID')
-        .optional(),
+      category: z.string().regex(mongoIdRegex, 'Invalid category ID').optional(),
     })
     .strict(),
 });
@@ -295,17 +283,21 @@ export const updateProductRequestSchema = z.object({
       description: z.string().trim().min(1, 'Description cannot be empty').max(5000).optional(),
       category: z.string().regex(mongoIdRegex, 'Invalid category ID format').optional(),
       brand: z.string().trim().max(100).optional(),
-      gender: z.enum(PRODUCT_GENDER, {
-        errorMap: () => ({
-          message: `Gender must be one of: ${PRODUCT_GENDER.join(', ')}`,
-        }),
-      }).optional(),
+      gender: z
+        .enum(PRODUCT_GENDER, {
+          errorMap: () => ({
+            message: `Gender must be one of: ${PRODUCT_GENDER.join(', ')}`,
+          }),
+        })
+        .optional(),
       fabric: z.string().trim().min(1, 'Fabric cannot be empty').max(100).optional(),
-      fit: z.enum(PRODUCT_FIT, {
-        errorMap: () => ({
-          message: `Fit must be one of: ${PRODUCT_FIT.join(', ')}`,
-        }),
-      }).optional(),
+      fit: z
+        .enum(PRODUCT_FIT, {
+          errorMap: () => ({
+            message: `Fit must be one of: ${PRODUCT_FIT.join(', ')}`,
+          }),
+        })
+        .optional(),
       tags: z.array(z.string().trim().min(1).max(50)).optional(),
       imageKeys: z
         .array(productImageKeySchema)
@@ -423,10 +415,7 @@ export const updateVariantStockRequestSchema = z.object({
         .int('Stock must be an integer')
         .min(0, 'Stock cannot be negative')
         .optional(),
-      adjustment: z
-        .number()
-        .int('Adjustment must be an integer')
-        .optional(),
+      adjustment: z.number().int('Adjustment must be an integer').optional(),
       reason: z
         .string({ required_error: 'Reason is required' })
         .trim()

@@ -126,7 +126,10 @@ test('registration sends a verification email and stores only hashed, expiring t
   assert.equal(response.body.data.user.emailVerified, false);
   assert.equal(sentVerificationEmails.length, 1);
   assert.equal(sentVerificationEmails[0].recipient, 'kavita@example.com');
-  assert.match(sentVerificationEmails[0].verificationUrl, /^http:\/\/client\.example\.test\/verify-email\/[a-f0-9]{64}$/);
+  assert.match(
+    sentVerificationEmails[0].verificationUrl,
+    /^http:\/\/client\.example\.test\/verify-email\/[a-f0-9]{64}$/,
+  );
 
   const rawToken = new URL(sentVerificationEmails[0].verificationUrl).pathname.split('/').at(-1);
   assert.match(rawToken, /^[a-f0-9]{64}$/);
@@ -293,7 +296,8 @@ test('profile GET /api/v1/users/me exposes emailVerified flag', async () => {
 });
 
 test('store name constant defaults to Giri Vastralaya and formats EMAIL_FROM with display name', async () => {
-  const { DEFAULT_STORE_NAME, getEmailFrom, getStoreName } = await import('../../src/config/env.js');
+  const { DEFAULT_STORE_NAME, getEmailFrom, getStoreName } =
+    await import('../../src/config/env.js');
 
   assert.equal(DEFAULT_STORE_NAME, 'Giri Vastralaya');
   assert.equal(getStoreName(), 'Giri Vastralaya');
@@ -307,4 +311,3 @@ test('store name constant defaults to Giri Vastralaya and formats EMAIL_FROM wit
   process.env.STORE_NAME = 'Giri Vastralaya';
   assert.equal(getStoreName(), 'Giri Vastralaya');
 });
-

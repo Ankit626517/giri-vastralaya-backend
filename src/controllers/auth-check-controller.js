@@ -21,4 +21,3 @@ export const verifiedCheck = (request, response) => {
     data: { userId: request.user.id, emailVerified: request.user.emailVerified },
   });
 };
-

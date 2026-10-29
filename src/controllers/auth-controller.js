@@ -129,5 +129,3 @@ export const googleLogin = async (request, response) => {
     },
   });
 };
-
-

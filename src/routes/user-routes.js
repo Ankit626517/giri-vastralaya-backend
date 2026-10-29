@@ -22,7 +22,12 @@ import {
 const router = Router();
 
 router.get('/me', protect, validate(emptyUserRequestSchema), asyncHandler(getCurrentUserProfile));
-router.patch('/me', protect, validate(profileUpdateRequestSchema), asyncHandler(updateCurrentUserProfile));
+router.patch(
+  '/me',
+  protect,
+  validate(profileUpdateRequestSchema),
+  asyncHandler(updateCurrentUserProfile),
+);
 router.patch(
   '/me/password',
   protect,
@@ -31,7 +36,12 @@ router.patch(
   asyncHandler(changeCurrentUserPassword),
 );
 
-router.get('/me/sessions', protect, validate(emptyUserRequestSchema), asyncHandler(getUserSessions));
+router.get(
+  '/me/sessions',
+  protect,
+  validate(emptyUserRequestSchema),
+  asyncHandler(getUserSessions),
+);
 router.delete(
   '/me/sessions',
   protect,
@@ -46,4 +56,3 @@ router.delete(
 );
 
 export default router;
-

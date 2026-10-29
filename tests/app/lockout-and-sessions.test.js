@@ -21,7 +21,8 @@ const { default: app } = await import('../../src/app/app.js');
 const { createGracefulShutdownHandler } = await import('../../src/server/server.js');
 const { default: Session } = await import('../../src/models/session-model.js');
 const { default: User } = await import('../../src/models/user-model.js');
-const { createAccessToken, createRefreshToken, hashToken } = await import('../../src/utils/token.js');
+const { createAccessToken, createRefreshToken, hashToken } =
+  await import('../../src/utils/token.js');
 
 const originalSessionCreate = Session.create;
 const originalSessionFind = Session.find;
@@ -235,7 +236,11 @@ test('DELETE /api/v1/users/me/sessions/:id revokes a single session of the user'
   };
 
   Session.findOneAndUpdate = async (filter, update) => {
-    if (filter._id === 'sess-to-delete' && filter.user === testUser.id && filter.revoked === false) {
+    if (
+      filter._id === 'sess-to-delete' &&
+      filter.user === testUser.id &&
+      filter.revoked === false
+    ) {
       targetSession.revoked = update.$set.revoked;
       return targetSession;
     }

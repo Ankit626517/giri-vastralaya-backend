@@ -29,10 +29,7 @@ export const getProductByIdAdmin = async (request, response) => {
 };
 
 export const updateProduct = async (request, response) => {
-  const product = await productService.updateProduct(
-    request.params.id,
-    request.body,
-  );
+  const product = await productService.updateProduct(request.params.id, request.body);
 
   response.status(200).json({
     success: true,
@@ -136,4 +133,3 @@ export default {
   getRelatedProductsPublic,
   getHomePageData,
 };
-

@@ -3,10 +3,7 @@ import ProcessedImage from '../models/processed-image-model.js';
 import { AppError } from '../utils/app-error.js';
 import { deriveProductImageVariants } from '../utils/product-image-helper.js';
 import { getPublicUrl } from './s3-service.js';
-import {
-  getActiveCategoryBranchIds,
-  getActiveCategoryBreadcrumbs,
-} from './category-service.js';
+import { getActiveCategoryBranchIds, getActiveCategoryBreadcrumbs } from './category-service.js';
 import { PRODUCT_LOW_STOCK_THRESHOLD } from '../constants/product-constants.js';
 import { mapProductListingCard } from './product-shared-helper.js';
 
@@ -27,9 +24,7 @@ export const getProductBySlugPublic = async (slug) => {
     throw new AppError('Product not found', 404, 'NOT_FOUND');
   }
 
-  const imageDetailsMap = new Map(
-    (product.imageDetails || []).map((d) => [d.key, d]),
-  );
+  const imageDetailsMap = new Map((product.imageDetails || []).map((d) => [d.key, d]));
 
   const missingDimensionKeys = (product.imageKeys || []).filter(
     (k) => !imageDetailsMap.get(k)?.width,
@@ -75,9 +70,7 @@ export const getProductBySlugPublic = async (slug) => {
     const price = v.priceOverride
       ? (v.priceOverride.discountPrice ?? v.priceOverride.basePrice)
       : (product.discountPrice ?? product.basePrice);
-    const originalPrice = v.priceOverride
-      ? v.priceOverride.basePrice
-      : product.basePrice;
+    const originalPrice = v.priceOverride ? v.priceOverride.basePrice : product.basePrice;
 
     return {
       id: v._id.toString(),
@@ -87,8 +80,7 @@ export const getProductBySlugPublic = async (slug) => {
       price,
       originalPrice,
       in_stock: v.stock > 0,
-      lowStockCount:
-        v.stock > 0 && v.stock <= PRODUCT_LOW_STOCK_THRESHOLD ? v.stock : null,
+      lowStockCount: v.stock > 0 && v.stock <= PRODUCT_LOW_STOCK_THRESHOLD ? v.stock : null,
     };
   });
 

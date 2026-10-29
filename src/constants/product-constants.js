@@ -79,4 +79,3 @@ export default {
   ALLOWED_PUBLIC_PRODUCT_SORTS,
   MAX_PRODUCT_IMAGES,
 };
-

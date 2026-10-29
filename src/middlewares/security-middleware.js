@@ -12,8 +12,7 @@ const getPositiveInteger = (name, fallback) => {
   return Number.isInteger(parsedValue) && parsedValue > 0 ? parsedValue : fallback;
 };
 
-const getAllowedOrigins = () =>
-  [process.env.CLIENT_URL, process.env.ADMIN_URL].filter(Boolean);
+const getAllowedOrigins = () => [process.env.CLIENT_URL, process.env.ADMIN_URL].filter(Boolean);
 
 export const corsMiddleware = cors({
   credentials: true,
@@ -42,7 +41,13 @@ export const authRateLimitMiddleware = rateLimit({
   standardHeaders: 'draft-8',
   windowMs: getPositiveInteger('AUTH_RATE_LIMIT_WINDOW_MS', 15 * 60 * 1000),
   handler: (_request, _response, next) => {
-    next(new AppError('Too many authentication attempts, please try again later', 429, 'AUTH_RATE_LIMITED'));
+    next(
+      new AppError(
+        'Too many authentication attempts, please try again later',
+        429,
+        'AUTH_RATE_LIMITED',
+      ),
+    );
   },
 });
 
@@ -68,7 +73,9 @@ export const uploadRateLimitMiddleware = rateLimit({
   standardHeaders: 'draft-8',
   windowMs: getPositiveInteger('UPLOAD_RATE_LIMIT_WINDOW_MS', 15 * 60 * 1000),
   handler: (_request, _response, next) => {
-    next(new AppError('Too many upload requests, please try again later', 429, 'UPLOAD_RATE_LIMITED'));
+    next(
+      new AppError('Too many upload requests, please try again later', 429, 'UPLOAD_RATE_LIMITED'),
+    );
   },
 });
 
@@ -89,4 +96,3 @@ export const imageProcessingRateLimitMiddleware = rateLimit({
 });
 
 export const requestSanitizers = [mongoSanitize(), hpp()];
-

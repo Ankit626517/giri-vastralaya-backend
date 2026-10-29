@@ -67,11 +67,7 @@ export const applyProductVariantStockUpdate = async (params) => {
 
       const variant = existingProduct.variants.id(variantId);
       if (!variant) {
-        throw new AppError(
-          'Variant not found on this product',
-          404,
-          'VARIANT_NOT_FOUND',
-        );
+        throw new AppError('Variant not found on this product', 404, 'VARIANT_NOT_FOUND');
       }
 
       throw new AppError(
@@ -210,13 +206,7 @@ export const applyProductVariantStockUpdate = async (params) => {
   return mergedVariants;
 };
 
-export const updateVariantStock = async ({
-  productId,
-  variantId,
-  stock,
-  adjustment,
-  reason,
-}) => {
+export const updateVariantStock = async ({ productId, variantId, stock, adjustment, reason }) => {
   return applyProductVariantStockUpdate({
     productId,
     variantId,

@@ -305,10 +305,7 @@ productSchema.index(
   },
 );
 
-productSchema.index(
-  { 'variants.sku': 1 },
-  { unique: true },
-);
+productSchema.index({ 'variants.sku': 1 }, { unique: true });
 
 productSchema.index({ isActive: 1, isDeleted: 1, minEffectivePrice: 1, _id: 1 });
 productSchema.index({ isActive: 1, isDeleted: 1, createdAt: -1, _id: -1 });
@@ -347,4 +344,3 @@ productSchema.index(
 const Product = mongoose.models.Product || model('Product', productSchema);
 
 export default Product;
-

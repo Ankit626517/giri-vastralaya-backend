@@ -62,9 +62,7 @@ export const listProductsPublic = async ({
   }
   if (color && color.length > 0) {
     variantCriteria.color = {
-      $in: color.map(
-        (c) => new RegExp(`^${c.replace(/[-/\\^$*+?.()|[\]{}]/g, '\\$&')}$`, 'i'),
-      ),
+      $in: color.map((c) => new RegExp(`^${c.replace(/[-/\\^$*+?.()|[\]{}]/g, '\\$&')}$`, 'i')),
     };
   }
   if (inStock === true) {
@@ -168,18 +166,12 @@ export const listProductsPublic = async ({
   const skip = (page - 1) * limit;
 
   const [products, total] = await Promise.all([
-    Product.find(filter, projection)
-      .sort(sortCriteria)
-      .skip(skip)
-      .limit(limit)
-      .lean(),
+    Product.find(filter, projection).sort(sortCriteria).skip(skip).limit(limit).lean(),
     Product.countDocuments(filter),
   ]);
 
   const now = Date.now();
-  const mappedProducts = await Promise.all(
-    products.map((doc) => mapProductListingCard(doc, now)),
-  );
+  const mappedProducts = await Promise.all(products.map((doc) => mapProductListingCard(doc, now)));
 
   return {
     products: mappedProducts,

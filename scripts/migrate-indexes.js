@@ -17,7 +17,9 @@ export const migrateIndexes = async () => {
   for (const idx of existingIndexes) {
     const isTextIndex = Object.values(idx.key || {}).some((v) => v === 'text');
     if (isTextIndex) {
-      console.log(`ℹ️  Found existing text index: "${idx.name}". Dropping it to apply new language & weights...`);
+      console.log(
+        `ℹ️  Found existing text index: "${idx.name}". Dropping it to apply new language & weights...`,
+      );
       await collection.dropIndex(idx.name);
       console.log(`✅ Successfully dropped text index: "${idx.name}".`);
     }

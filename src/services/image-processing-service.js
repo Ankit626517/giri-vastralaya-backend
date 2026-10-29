@@ -41,11 +41,7 @@ export const processStagedProductImage = async ({ stagingKey, adminId }) => {
     const keyMatch = stagingKey.match(STAGING_PRODUCT_IMAGE_REGEX);
 
     if (!keyMatch || keyMatch[1] !== adminId) {
-      throw new AppError(
-        'Invalid staging key or permission denied',
-        400,
-        'INVALID_STAGING_KEY',
-      );
+      throw new AppError('Invalid staging key or permission denied', 400, 'INVALID_STAGING_KEY');
     }
 
     const imageId = keyMatch[2]; // Deterministic UUID from staged file
@@ -55,10 +51,7 @@ export const processStagedProductImage = async ({ stagingKey, adminId }) => {
     try {
       headData = await headObject({ key: stagingKey, isPrivate: false });
     } catch (error) {
-      if (
-        error.name === 'NotFound' ||
-        error.$metadata?.httpStatusCode === 404
-      ) {
+      if (error.name === 'NotFound' || error.$metadata?.httpStatusCode === 404) {
         throw new AppError(
           'Staged image not found or has already been processed',
           404,

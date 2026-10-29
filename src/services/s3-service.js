@@ -8,19 +8,11 @@ import {
 } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 
-import {
-  getAwsPrivateBucket,
-  getAwsPublicBucket,
-  getCloudFrontDomain,
-} from '../config/env.js';
+import { getAwsPrivateBucket, getAwsPublicBucket, getCloudFrontDomain } from '../config/env.js';
 import s3Client from '../config/s3.js';
 import { AppError } from '../utils/app-error.js';
 
-export const ALLOWED_MIME_TYPES = Object.freeze([
-  'image/jpeg',
-  'image/png',
-  'image/webp',
-]);
+export const ALLOWED_MIME_TYPES = Object.freeze(['image/jpeg', 'image/png', 'image/webp']);
 
 export const MIME_TO_EXTENSION = Object.freeze({
   'image/jpeg': 'jpg',
@@ -131,11 +123,7 @@ export const getPublicUrl = async (key, { client = s3Client, expiresIn = 3600 } 
   });
 };
 
-export const headObject = async ({
-  key,
-  isPrivate = false,
-  client = s3Client,
-}) => {
+export const headObject = async ({ key, isPrivate = false, client = s3Client }) => {
   const bucket = getBucket(isPrivate);
 
   const command = new HeadObjectCommand({
@@ -146,11 +134,7 @@ export const headObject = async ({
   return client.send(command);
 };
 
-export const getObjectBuffer = async ({
-  key,
-  isPrivate = false,
-  client = s3Client,
-}) => {
+export const getObjectBuffer = async ({ key, isPrivate = false, client = s3Client }) => {
   const bucket = getBucket(isPrivate);
 
   const command = new GetObjectCommand({
@@ -197,11 +181,7 @@ export const putObject = async ({
   return client.send(command);
 };
 
-export const deleteObject = async ({
-  key,
-  isPrivate = false,
-  client = s3Client,
-}) => {
+export const deleteObject = async ({ key, isPrivate = false, client = s3Client }) => {
   const bucket = getBucket(isPrivate);
 
   const command = new DeleteObjectCommand({

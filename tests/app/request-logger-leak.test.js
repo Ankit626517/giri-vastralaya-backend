@@ -16,9 +16,7 @@ process.env.RATE_LIMIT_MAX_REQUESTS = '100';
 process.env.RATE_LIMIT_WINDOW_MS = '60000';
 
 const { default: app } = await import('../../src/app/app.js');
-const { sanitizeRequestPath } = await import(
-  '../../src/middlewares/request-logger-middleware.js'
-);
+const { sanitizeRequestPath } = await import('../../src/middlewares/request-logger-middleware.js');
 const { scrubSensitiveMessage } = await import('../../src/middlewares/error-middleware.js');
 const { default: User } = await import('../../src/models/user-model.js');
 const { default: logger } = await import('../../src/utils/logger.js');
@@ -33,37 +31,25 @@ test('sanitizeRequestPath scrubs secret tokens and retains route templates', () 
     route: { path: '/reset-password/:token' },
     originalUrl: `/api/v1/auth/reset-password/${SECRET_RESET_TOKEN}`,
   };
-  assert.equal(
-    sanitizeRequestPath(reqWithRoute),
-    '/api/v1/auth/reset-password/:token',
-  );
+  assert.equal(sanitizeRequestPath(reqWithRoute), '/api/v1/auth/reset-password/:token');
 
   // Unmatched / 404 raw path
   const req404Reset = {
     originalUrl: `/api/v1/auth/reset-password/${SECRET_RESET_TOKEN}`,
   };
-  assert.equal(
-    sanitizeRequestPath(req404Reset),
-    '/api/v1/auth/reset-password/:token',
-  );
+  assert.equal(sanitizeRequestPath(req404Reset), '/api/v1/auth/reset-password/:token');
 
   const req404Verify = {
     originalUrl: `/api/v1/auth/verify-email/${SECRET_VERIFY_TOKEN}`,
   };
-  assert.equal(
-    sanitizeRequestPath(req404Verify),
-    '/api/v1/auth/verify-email/:token',
-  );
+  assert.equal(sanitizeRequestPath(req404Verify), '/api/v1/auth/verify-email/:token');
 });
 
 test('scrubSensitiveMessage scrubs sensitive URL paths from error text', () => {
   const rawMsg = `Route /api/v1/auth/reset-password/${SECRET_RESET_TOKEN} was not found`;
   const cleanMsg = scrubSensitiveMessage(rawMsg);
   assert.equal(cleanMsg.includes(SECRET_RESET_TOKEN), false);
-  assert.equal(
-    cleanMsg,
-    'Route /api/v1/auth/reset-password/:token was not found',
-  );
+  assert.equal(cleanMsg, 'Route /api/v1/auth/reset-password/:token was not found');
 });
 
 test('HTTP request logger never writes secret reset or verify tokens to stream across cases', async () => {
@@ -95,14 +81,10 @@ test('HTTP request logger never writes secret reset or verify tokens to stream a
       .expect(400);
 
     // 3. Invalid verify email token attempt
-    await request(app)
-      .post(`/api/v1/auth/verify-email/${SECRET_VERIFY_TOKEN}`)
-      .expect(400);
+    await request(app).post(`/api/v1/auth/verify-email/${SECRET_VERIFY_TOKEN}`).expect(400);
 
     // 4. 404 Not found request containing a token
-    await request(app)
-      .get(`/api/v1/auth/reset-password/${SECRET_RESET_TOKEN}`)
-      .expect(404);
+    await request(app).get(`/api/v1/auth/reset-password/${SECRET_RESET_TOKEN}`).expect(404);
 
     const logOutput = capturedLogs.join('\n');
 
@@ -219,4 +201,3 @@ test('Error middleware and request logger never write request bodies, passwords,
     User.findOne = originalFindOne;
   }
 });
-

@@ -80,4 +80,3 @@ export const deleteOtherUserSessions = async (request, response) => {
     data: { revokedCount: result.revokedCount },
   });
 };
-
