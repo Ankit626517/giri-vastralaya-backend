@@ -1,7 +1,7 @@
 
 import app from '../app/app.js';
 import { connectDatabase, disconnectDatabase } from '../config/database.js';
-import { getPort } from '../config/env.js';
+import { getPort, validateRequiredEnv } from '../config/env.js';
 import logger from '../utils/logger.js';
 
 export const createGracefulShutdownHandler = (server, options = {}) => {
@@ -55,6 +55,7 @@ export const createGracefulShutdownHandler = (server, options = {}) => {
 };
 
 export const startServer = async () => {
+  validateRequiredEnv();
   await connectDatabase();
 
   const port = getPort();

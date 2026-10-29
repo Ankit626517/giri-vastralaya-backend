@@ -43,7 +43,7 @@ export const updateProfile = async (userId, updates) => {
   const user = await User.findOneAndUpdate(
     { _id: userId, isDeleted: false, blocked: false },
     { $set: updates },
-    { new: true, runValidators: true },
+    { returnDocument: 'after', runValidators: true },
   );
 
   if (!user || user.blocked) {

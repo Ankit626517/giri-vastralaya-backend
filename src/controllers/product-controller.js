@@ -82,9 +82,44 @@ export const updateVariantStock = async (request, response) => {
 export const listProductsPublic = async (request, response) => {
   const result = await productService.listProductsPublic(request.query);
 
+  response.set('Cache-Control', 'public, max-age=120, stale-while-revalidate=60');
+  response.vary('Origin');
   response.status(200).json({
     success: true,
     data: result,
+  });
+};
+
+export const getProductBySlugPublic = async (request, response) => {
+  const product = await productService.getProductBySlugPublic(request.params.slug);
+
+  response.set('Cache-Control', 'public, max-age=120, stale-while-revalidate=60');
+  response.vary('Origin');
+  response.status(200).json({
+    success: true,
+    data: { product },
+  });
+};
+
+export const getRelatedProductsPublic = async (request, response) => {
+  const products = await productService.getRelatedProductsPublic(request.params.slug);
+
+  response.set('Cache-Control', 'public, max-age=120, stale-while-revalidate=60');
+  response.vary('Origin');
+  response.status(200).json({
+    success: true,
+    data: { products },
+  });
+};
+
+export const getHomePageData = async (request, response) => {
+  const homeData = await productService.getHomePageData();
+
+  response.set('Cache-Control', 'public, max-age=120, stale-while-revalidate=60');
+  response.vary('Origin');
+  response.status(200).json({
+    success: true,
+    data: homeData,
   });
 };
 
@@ -97,5 +132,8 @@ export default {
   toggleProductActive,
   updateVariantStock,
   listProductsPublic,
+  getProductBySlugPublic,
+  getRelatedProductsPublic,
+  getHomePageData,
 };
 

@@ -3,11 +3,12 @@ import { fileURLToPath } from 'node:url';
 
 import { connectDatabase, disconnectDatabase } from '../src/config/database.js';
 import Product from '../src/models/product-model.js';
+import ProcessedImage from '../src/models/processed-image-model.js';
 import logger from '../src/utils/logger.js';
 
 export const migrateIndexes = async () => {
-  logger.info('Starting product indexes migration...');
-  console.log('🔄 Starting product indexes migration...');
+  logger.info('Starting catalog indexes migration...');
+  console.log('🔄 Starting catalog indexes migration...');
 
   const collection = Product.collection;
   const existingIndexes = await collection.indexes();
@@ -22,9 +23,12 @@ export const migrateIndexes = async () => {
     }
   }
 
-  // Use Mongoose syncIndexes to rebuild indexes per current schema definition
+  // Use Mongoose syncIndexes to rebuild indexes per current schema definitions
   console.log('🔄 Syncing all indexes with current Product schema...');
   await Product.syncIndexes();
+
+  console.log('🔄 Syncing all indexes with current ProcessedImage schema...');
+  await ProcessedImage.syncIndexes();
 
   const finalIndexes = await collection.indexes();
   console.log('✅ Index migration complete. Active indexes on products collection:');
@@ -32,7 +36,13 @@ export const migrateIndexes = async () => {
     console.log(`   - ${idx.name}: ${JSON.stringify(idx.key)}`);
   }
 
-  logger.info('Product index migration completed successfully.');
+  const processedImageIndexes = await ProcessedImage.collection.indexes();
+  console.log('✅ Active indexes on processed_images collection:');
+  for (const idx of processedImageIndexes) {
+    console.log(`   - ${idx.name}: ${JSON.stringify(idx.key)}`);
+  }
+
+  logger.info('Catalog index migration completed successfully.');
   return { success: true, count: finalIndexes.length };
 };
 

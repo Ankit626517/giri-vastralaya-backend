@@ -360,6 +360,91 @@ export const getActiveCategoryBranchIds = async (slug) => {
   return resultIds;
 };
 
+export const getActiveCategoryBreadcrumbs = async (categoryId) => {
+  const now = Date.now();
+  let categories = activeCategoryTreeCache.categories;
+
+  if (!categories || now > activeCategoryTreeCache.expiresAt) {
+    categories = await Category.find({
+      isActive: true,
+      isDeleted: false,
+    }).lean();
+
+    activeCategoryTreeCache = {
+      expiresAt: now + 60 * 1000,
+      categories,
+    };
+  }
+
+  const byId = new Map(categories.map((c) => [c._id.toString(), c]));
+  const targetIdStr = categoryId?.toString();
+  const targetCategory = byId.get(targetIdStr);
+  if (!targetCategory) {
+    return null;
+  }
+
+  const chain = [];
+  let current = targetCategory;
+
+  while (current) {
+    if (!current.isActive || current.isDeleted) {
+      return null;
+    }
+    chain.unshift({
+      id: current._id.toString(),
+      name: current.name,
+      slug: current.slug,
+    });
+    if (!current.parent) break;
+    current = byId.get(current.parent.toString());
+    if (!current) {
+      return null;
+    }
+  }
+
+  return chain;
+};
+
+export const getActiveTopLevelCategoriesWithSubtreeIds = async () => {
+  const now = Date.now();
+  let categories = activeCategoryTreeCache.categories;
+
+  if (!categories || now > activeCategoryTreeCache.expiresAt) {
+    categories = await Category.find({
+      isActive: true,
+      isDeleted: false,
+    }).lean();
+
+    activeCategoryTreeCache = {
+      expiresAt: now + 60 * 1000,
+      categories,
+    };
+  }
+
+  const topLevel = categories.filter((c) => !c.parent && c.isActive && !c.isDeleted);
+
+  return topLevel.map((root) => {
+    const descendantIds = [root._id.toString()];
+    const queue = [root._id.toString()];
+
+    while (queue.length > 0) {
+      const parentId = queue.shift();
+      const children = categories.filter(
+        (c) => c.parent && c.parent.toString() === parentId && c.isActive && !c.isDeleted,
+      );
+      for (const child of children) {
+        descendantIds.push(child._id.toString());
+        queue.push(child._id.toString());
+      }
+    }
+
+    return {
+      category: root,
+      allCategoryIds: descendantIds,
+    };
+  });
+};
+
 export const getCategoryTree = async () => {
 
   const categories = await Category.find({

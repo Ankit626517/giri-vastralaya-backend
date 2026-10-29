@@ -52,7 +52,12 @@ export const getEmailPassword = () => getRequiredEnv('EMAIL_PASSWORD');
 
 export const DEFAULT_STORE_NAME = 'Giri Vastralaya';
 
-export const getStoreName = () => process.env.STORE_NAME?.trim() || DEFAULT_STORE_NAME;
+export const getStoreName = () => {
+  if (process.env.NODE_ENV === 'production') {
+    return getRequiredEnv('STORE_NAME').trim();
+  }
+  return process.env.STORE_NAME?.trim() || DEFAULT_STORE_NAME;
+};
 
 export const getEmailFrom = () => {
   const from = getRequiredEnv('EMAIL_FROM').trim();
@@ -91,15 +96,98 @@ export const getLockoutDurationInMilliseconds = () => {
   return getPositiveIntegerEnv('LOCKOUT_DURATION_MINUTES') * 60 * 1000;
 };
 
-export const getAwsRegion = () => process.env.AWS_REGION?.trim() || 'ap-south-1';
-export const getAwsPublicBucket = () => process.env.AWS_S3_PUBLIC_BUCKET?.trim() || 'public-bucket';
-export const getAwsPrivateBucket = () => process.env.AWS_S3_PRIVATE_BUCKET?.trim() || 'private-bucket';
-export const getAwsAccessKeyId = () => process.env.AWS_ACCESS_KEY_ID?.trim() || 'test-key-id';
-export const getAwsSecretAccessKey = () => process.env.AWS_SECRET_ACCESS_KEY?.trim() || 'test-secret-key';
-export const getCloudFrontDomain = () => process.env.CLOUDFRONT_DOMAIN?.trim() || null;
+export const getAwsRegion = () => {
+  if (process.env.NODE_ENV === 'production') {
+    return getRequiredEnv('AWS_REGION').trim();
+  }
+  return process.env.AWS_REGION?.trim() || 'ap-south-1';
+};
+
+export const getAwsPublicBucket = () => {
+  if (process.env.NODE_ENV === 'production') {
+    return getRequiredEnv('AWS_S3_PUBLIC_BUCKET').trim();
+  }
+  return process.env.AWS_S3_PUBLIC_BUCKET?.trim() || 'public-bucket';
+};
+
+export const getAwsPrivateBucket = () => {
+  if (process.env.NODE_ENV === 'production') {
+    return getRequiredEnv('AWS_S3_PRIVATE_BUCKET').trim();
+  }
+  return process.env.AWS_S3_PRIVATE_BUCKET?.trim() || 'private-bucket';
+};
+
+export const getAwsAccessKeyId = () => {
+  if (process.env.NODE_ENV === 'production') {
+    return getRequiredEnv('AWS_ACCESS_KEY_ID').trim();
+  }
+  return process.env.AWS_ACCESS_KEY_ID?.trim() || 'test-key-id';
+};
+
+export const getAwsSecretAccessKey = () => {
+  if (process.env.NODE_ENV === 'production') {
+    return getRequiredEnv('AWS_SECRET_ACCESS_KEY').trim();
+  }
+  return process.env.AWS_SECRET_ACCESS_KEY?.trim() || 'test-secret-key';
+};
+
+export const getCloudFrontDomain = () => {
+  if (process.env.NODE_ENV === 'production') {
+    return getRequiredEnv('CLOUDFRONT_DOMAIN').trim();
+  }
+  return process.env.CLOUDFRONT_DOMAIN?.trim() || null;
+};
+
+export const getAdminUrl = () => {
+  if (process.env.NODE_ENV === 'production') {
+    return getRequiredEnv('ADMIN_URL').trim();
+  }
+  return process.env.ADMIN_URL?.trim() || 'http://localhost:5174';
+};
 
 export const getAdminSeedEmail = () => getRequiredEnv('ADMIN_SEED_EMAIL');
 export const getAdminSeedPassword = () => getRequiredEnv('ADMIN_SEED_PASSWORD');
+
+export const validateRequiredEnv = () => {
+  const isProd = process.env.NODE_ENV === 'production';
+
+  const requiredInAll = [
+    'MONGODB_URI',
+    'PORT',
+    'JWT_ACCESS_SECRET',
+    'JWT_ACCESS_EXPIRES_IN',
+    'JWT_REFRESH_SECRET',
+    'JWT_REFRESH_EXPIRES_IN',
+    'CLIENT_URL',
+  ];
+
+  const requiredInProduction = [
+    ...requiredInAll,
+    'ADMIN_URL',
+    'EMAIL_HOST',
+    'EMAIL_PORT',
+    'EMAIL_USERNAME',
+    'EMAIL_PASSWORD',
+    'EMAIL_FROM',
+    'STORE_NAME',
+    'GOOGLE_CLIENT_ID',
+    'AWS_REGION',
+    'AWS_S3_PUBLIC_BUCKET',
+    'AWS_S3_PRIVATE_BUCKET',
+    'AWS_ACCESS_KEY_ID',
+    'AWS_SECRET_ACCESS_KEY',
+    'CLOUDFRONT_DOMAIN',
+  ];
+
+  const listToCheck = isProd ? requiredInProduction : requiredInAll;
+
+  for (const name of listToCheck) {
+    const val = process.env[name];
+    if (!val || typeof val !== 'string' || !val.trim()) {
+      throw new Error(`Missing required environment variable in production: ${name}`);
+    }
+  }
+};
 
 
 

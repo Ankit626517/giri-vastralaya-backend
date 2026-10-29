@@ -46,6 +46,22 @@ export const authRateLimitMiddleware = rateLimit({
   },
 });
 
+export const refreshRateLimitMiddleware = rateLimit({
+  legacyHeaders: false,
+  limit: getPositiveInteger('REFRESH_RATE_LIMIT_MAX_REQUESTS', 30),
+  standardHeaders: 'draft-8',
+  windowMs: getPositiveInteger('REFRESH_RATE_LIMIT_WINDOW_MS', 15 * 60 * 1000),
+  handler: (_request, _response, next) => {
+    next(
+      new AppError(
+        'Too many token refresh attempts, please try again later',
+        429,
+        'AUTH_RATE_LIMITED',
+      ),
+    );
+  },
+});
+
 export const uploadRateLimitMiddleware = rateLimit({
   legacyHeaders: false,
   limit: getPositiveInteger('UPLOAD_RATE_LIMIT_MAX_REQUESTS', 20),

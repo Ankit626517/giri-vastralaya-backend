@@ -6,11 +6,14 @@ import {
 } from '../controllers/category-controller.js';
 import { validate } from '../middlewares/validation-middleware.js';
 import { asyncHandler } from '../utils/async-handler.js';
-import { categorySlugParamSchema } from '../validators/category-schema.js';
+import {
+  categorySlugParamSchema,
+  getCategoryTreeRequestSchema,
+} from '../validators/category-schema.js';
 
 const router = Router();
 
-router.get('/', asyncHandler(getCategoryTree));
+router.get('/', validate(getCategoryTreeRequestSchema), asyncHandler(getCategoryTree));
 router.get('/:slug', validate(categorySlugParamSchema), asyncHandler(getCategoryBySlug));
 
 export default router;

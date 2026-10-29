@@ -4,6 +4,7 @@ import {
   ALLOWED_GST_PERCENTS,
   COLOR_HEX_REGEX,
   HSN_CODE_REGEX,
+  MAX_PRODUCT_IMAGES,
   PRODUCT_FIT,
   PRODUCT_GENDER,
   SIZE_FORMAT_REGEX,
@@ -28,6 +29,26 @@ const productImageKeySchema = z
         'imageKey must match processed product image format: products/prod-img-<uuid>-large.webp',
     },
   );
+
+const imageDetailItemSchema = z
+  .object({
+    key: productImageKeySchema,
+    width: z
+      .number()
+      .int('Image width must be an integer')
+      .positive('Image width must be positive')
+      .max(1280, 'Large image width cannot exceed 1280 pixels')
+      .nullable()
+      .optional(),
+    height: z
+      .number()
+      .int('Image height must be an integer')
+      .positive('Image height must be positive')
+      .max(5000, 'Image height cannot exceed 5000 pixels')
+      .nullable()
+      .optional(),
+  })
+  .strict();
 
 const sizeSchema = z
   .string()
@@ -131,7 +152,8 @@ export const createProductRequestSchema = z.object({
       tags: z.array(z.string().trim().min(1).max(50)).optional(),
       imageKeys: z
         .array(productImageKeySchema)
-        .min(1, 'At least one product image is required'),
+        .min(1, 'At least one product image is required')
+        .max(MAX_PRODUCT_IMAGES, `A product cannot have more than ${MAX_PRODUCT_IMAGES} images`),
       basePrice: z
         .number({ required_error: 'Base price is required' })
         .int('Base price must be an integer in paise')
@@ -168,6 +190,9 @@ export const createProductRequestSchema = z.object({
             message: 'All variant SKUs in a product must be unique',
           },
         ),
+      imageDetails: z.array(imageDetailItemSchema).optional(),
+      isFeatured: z.boolean().optional(),
+      featuredRank: z.number().int().min(0).optional(),
       isActive: z.boolean().optional(),
     })
     .strict()
@@ -179,6 +204,17 @@ export const createProductRequestSchema = z.object({
       {
         message: 'Discount price must be lower than base price',
         path: ['discountPrice'],
+      },
+    )
+    .refine(
+      (data) => {
+        if (!data.imageDetails || data.imageDetails.length === 0) return true;
+        const keysSet = new Set(data.imageKeys);
+        return data.imageDetails.every((d) => keysSet.has(d.key));
+      },
+      {
+        message: 'Every image in imageDetails must exist in imageKeys',
+        path: ['imageDetails'],
       },
     ),
   params: emptyObject,
@@ -274,6 +310,7 @@ export const updateProductRequestSchema = z.object({
       imageKeys: z
         .array(productImageKeySchema)
         .min(1, 'At least one product image is required if updating imageKeys')
+        .max(MAX_PRODUCT_IMAGES, `A product cannot have more than ${MAX_PRODUCT_IMAGES} images`)
         .optional(),
       basePrice: z
         .number()
@@ -314,6 +351,9 @@ export const updateProductRequestSchema = z.object({
           },
         )
         .optional(),
+      imageDetails: z.array(imageDetailItemSchema).optional(),
+      isFeatured: z.boolean().optional(),
+      featuredRank: z.number().int().min(0).optional(),
       isActive: z.boolean().optional(),
     })
     .strict()
@@ -340,6 +380,17 @@ export const updateProductRequestSchema = z.object({
       },
       {
         message: 'At least one field other than version must be provided for update',
+      },
+    )
+    .refine(
+      (data) => {
+        if (!data.imageDetails || data.imageDetails.length === 0 || !data.imageKeys) return true;
+        const keysSet = new Set(data.imageKeys);
+        return data.imageDetails.every((d) => keysSet.has(d.key));
+      },
+      {
+        message: 'Every image in imageDetails must exist in imageKeys',
+        path: ['imageDetails'],
       },
     ),
   params: z

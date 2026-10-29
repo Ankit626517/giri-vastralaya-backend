@@ -112,3 +112,10 @@ export const listCategoriesQuerySchema = z.object({
     })
     .strict(),
 });
+
+export const getCategoryTreeRequestSchema = z.object({
+  body: emptyObject,
+  params: emptyObject,
+  query: emptyObject,
+});
+

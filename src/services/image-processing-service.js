@@ -9,6 +9,7 @@ import {
 } from './s3-service.js';
 import { AppError } from '../utils/app-error.js';
 import logger from '../utils/logger.js';
+import ProcessedImage from '../models/processed-image-model.js';
 import { STAGING_PRODUCT_IMAGE_REGEX } from '../utils/product-image-helper.js';
 
 export const MAX_CONCURRENT_PROCESSING = 2;
@@ -202,7 +203,29 @@ export const processStagedProductImage = async ({ stagingKey, adminId }) => {
       throw uploadError;
     }
 
-    // 8. Delete staged original ONLY after all 3 variants uploaded successfully
+    // 8. Record processed image dimensions server-side for product detail / sitemaps
+    const finalWidth = largeMetadata.width ?? metadata.width;
+    const finalHeight = largeMetadata.height ?? metadata.height;
+
+    try {
+      await ProcessedImage.findOneAndUpdate(
+        { key: largeKey },
+        {
+          key: largeKey,
+          width: finalWidth,
+          height: finalHeight,
+          format: 'webp',
+        },
+        { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true },
+      );
+    } catch (dbError) {
+      logger.warn({
+        code: 'PROCESSED_IMAGE_PERSIST_FAILED',
+        message: `Failed to record processed image dimensions in DB: ${dbError.message}`,
+      });
+    }
+
+    // 9. Delete staged original ONLY after all 3 variants uploaded successfully
     try {
       await deleteObject({ key: stagingKey, isPrivate: false });
     } catch (cleanupError) {

@@ -50,6 +50,9 @@ export const DEFAULT_APPAREL_GST_RULE = {
   aboveThresholdPercent: 18,
 };
 
+// Product image constraints
+export const MAX_PRODUCT_IMAGES = 8;
+
 // Public listing rules
 export const PRODUCT_NEW_THRESHOLD_DAYS = 30;
 export const PRODUCT_LOW_STOCK_THRESHOLD = 5;
@@ -74,5 +77,6 @@ export default {
   PRODUCT_NEW_THRESHOLD_DAYS,
   PRODUCT_LOW_STOCK_THRESHOLD,
   ALLOWED_PUBLIC_PRODUCT_SORTS,
+  MAX_PRODUCT_IMAGES,
 };
 

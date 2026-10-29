@@ -158,3 +158,20 @@ export const listPublicProductsQuerySchema = z.object({
       },
     ),
 });
+
+export const productSlugParamSchema = z.object({
+  body: emptyObject,
+  params: z
+    .object({
+      slug: z.string().trim().min(1, 'Slug is required').max(100),
+    })
+    .strict(),
+  query: emptyObject,
+});
+
+export const homeDataRequestSchema = z.object({
+  body: emptyObject,
+  params: emptyObject,
+  query: emptyObject,
+});
+

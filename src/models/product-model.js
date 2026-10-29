@@ -259,6 +259,28 @@ const productSchema = new Schema(
         message: 'A product must have at least one variant',
       },
     },
+    imageDetails: {
+      type: [
+        new Schema(
+          {
+            key: { type: String, required: true, trim: true },
+            width: { type: Number, default: null },
+            height: { type: Number, default: null },
+          },
+          { _id: false },
+        ),
+      ],
+      default: [],
+    },
+    isFeatured: {
+      type: Boolean,
+      default: false,
+    },
+    featuredRank: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
     isActive: {
       type: Boolean,
       default: true,
@@ -306,6 +328,13 @@ productSchema.index({
 });
 productSchema.index({ isActive: 1, isDeleted: 1, category: 1, minEffectivePrice: 1, _id: 1 });
 productSchema.index({ isActive: 1, isDeleted: 1, gender: 1, _id: 1 });
+productSchema.index({
+  isActive: 1,
+  isDeleted: 1,
+  isFeatured: 1,
+  featuredRank: 1,
+  _id: 1,
+});
 productSchema.index({ 'variants.size': 1, 'variants.color': 1 });
 productSchema.index(
   { title: 'text', tags: 'text', description: 'text' },

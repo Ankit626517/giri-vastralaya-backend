@@ -546,3 +546,24 @@ test('seedCategories is idempotent and seeds initial catalog tree', async () => 
   const res2 = await seedCategories();
   assert.equal(res2.existingCount >= 4, true);
 });
+
+test('GET /api/v1/categories validates empty query and rejects unknown query parameters', async () => {
+  Category.find = () => ({
+    sort: () => ({
+      lean: async () => [],
+    }),
+  });
+
+  // 1. Success case without query
+  const successRes = await request(app).get('/api/v1/categories').expect(200);
+  assert.equal(successRes.body.success, true);
+
+  // 2. Failure case with unexpected query parameters
+  const errorRes = await request(app)
+    .get('/api/v1/categories?unexpectedParam=hostile')
+    .expect(400);
+
+  assert.equal(errorRes.body.success, false);
+  assert.equal(errorRes.body.code, 'VALIDATION_ERROR');
+});
+

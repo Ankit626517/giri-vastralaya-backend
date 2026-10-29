@@ -55,6 +55,11 @@
       "key": "stagingKey",
       "value": "",
       "type": "string"
+    },
+    {
+      "key": "productSlug",
+      "value": "pure-linen-mandarin-shirt",
+      "type": "string"
     }
   ],
   "item": [
@@ -507,6 +512,36 @@
                 }
               ]
             }
+          }
+        },
+        {
+          "name": "Get Product by Slug",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/products/{{productSlug}}"
+          }
+        },
+        {
+          "name": "Get Related Products",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/products/{{productSlug}}/related"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Home",
+      "description": "Public home page data aggregation endpoint",
+      "item": [
+        {
+          "name": "Get Home Page Data",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/home"
           }
         }
       ]

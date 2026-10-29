@@ -19,7 +19,15 @@ process.env.AWS_PRIVATE_BUCKET = 'test-private-bucket';
 const { default: app } = await import('../../src/app/app.js');
 const { default: s3Client } = await import('../../src/config/s3.js');
 const { default: User } = await import('../../src/models/user-model.js');
+const { default: ProcessedImage } = await import('../../src/models/processed-image-model.js');
 const { createAccessToken } = await import('../../src/utils/token.js');
+
+const originalProcessedImageFindOneAndUpdate = ProcessedImage.findOneAndUpdate;
+ProcessedImage.findOneAndUpdate = async () => ({});
+
+test.after(() => {
+  ProcessedImage.findOneAndUpdate = originalProcessedImageFindOneAndUpdate;
+});
 const {
   deriveProductImageVariants,
   PROCESSED_PRODUCT_IMAGE_REGEX,

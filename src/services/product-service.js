@@ -1,7 +1,12 @@
 import Category from '../models/category-model.js';
 import Product from '../models/product-model.js';
+import ProcessedImage from '../models/processed-image-model.js';
 import { deleteObject, getPublicUrl } from './s3-service.js';
-import { getActiveCategoryBranchIds } from './category-service.js';
+import {
+  getActiveCategoryBranchIds,
+  getActiveCategoryBreadcrumbs,
+  getActiveTopLevelCategoriesWithSubtreeIds,
+} from './category-service.js';
 import {
   PRODUCT_LOW_STOCK_THRESHOLD,
   PRODUCT_NEW_THRESHOLD_DAYS,
@@ -24,6 +29,73 @@ export const computeProductEffectivePrices = (product) => {
     minEffectivePrice: Math.min(...allPrices),
     maxEffectivePrice: Math.max(...allPrices),
   };
+};
+
+export const resolveProductImageDetails = async (imageKeys = [], clientImageDetails = []) => {
+  if (!Array.isArray(imageKeys) || imageKeys.length === 0) {
+    return [];
+  }
+
+  // 1. Fetch server-recorded processed image dimensions
+  let serverRecords = [];
+  try {
+    serverRecords = await ProcessedImage.find({
+      key: { $in: imageKeys },
+    }).lean();
+  } catch (err) {
+    logger.warn({
+      code: 'PROCESSED_IMAGE_LOOKUP_FAILED',
+      message: `Failed to query processed images from DB: ${err.message}`,
+    });
+  }
+
+  const recordMap = new Map();
+  for (const record of serverRecords) {
+    recordMap.set(record.key, {
+      key: record.key,
+      width: record.width,
+      height: record.height,
+    });
+  }
+
+  // 2. Map existing or validated client details
+  const clientMap = new Map();
+  if (Array.isArray(clientImageDetails)) {
+    for (const item of clientImageDetails) {
+      if (
+        item &&
+        typeof item.key === 'string' &&
+        imageKeys.includes(item.key) &&
+        Number.isInteger(item.width) &&
+        item.width > 0 &&
+        item.width <= 1280 &&
+        Number.isInteger(item.height) &&
+        item.height > 0 &&
+        item.height <= 5000
+      ) {
+        clientMap.set(item.key, {
+          key: item.key,
+          width: item.width,
+          height: item.height,
+        });
+      }
+    }
+  }
+
+  // 3. For every key in imageKeys, prefer server-side record, then valid client details, else null
+  return imageKeys.map((key) => {
+    if (recordMap.has(key)) {
+      return recordMap.get(key);
+    }
+    if (clientMap.has(key)) {
+      return clientMap.get(key);
+    }
+    return {
+      key,
+      width: null,
+      height: null,
+    };
+  });
 };
 
 const formatProductSlugWithCounter = (baseSlug, counter) => {
@@ -189,9 +261,15 @@ export const createProduct = async (productData) => {
   const { minEffectivePrice, maxEffectivePrice } =
     computeProductEffectivePrices(productData);
 
+  const resolvedImageDetails = await resolveProductImageDetails(
+    productData.imageKeys,
+    productData.imageDetails,
+  );
+
   const product = new Product({
     ...productData,
     slug: candidateSlug,
+    imageDetails: resolvedImageDetails,
     minEffectivePrice,
     maxEffectivePrice,
   });
@@ -625,6 +703,19 @@ export const updateProduct = async (id, updateData) => {
   if (updateData.hsnCode !== undefined) setFields.hsnCode = updateData.hsnCode;
   if (updateData.gstPercent !== undefined) setFields.gstPercent = updateData.gstPercent;
   if (updateData.isActive !== undefined) setFields.isActive = updateData.isActive;
+  if (updateData.imageKeys || updateData.imageDetails !== undefined) {
+    const targetImageKeys = updateData.imageKeys ?? existingProduct.imageKeys;
+    const clientDetails =
+      updateData.imageDetails !== undefined
+        ? updateData.imageDetails
+        : existingProduct.imageDetails;
+    setFields.imageDetails = await resolveProductImageDetails(
+      targetImageKeys,
+      clientDetails,
+    );
+  }
+  if (updateData.isFeatured !== undefined) setFields.isFeatured = updateData.isFeatured;
+  if (updateData.featuredRank !== undefined) setFields.featuredRank = updateData.featuredRank;
 
   // 7. Activation requirement validation on merged state
   const effectiveIsActive =
@@ -893,116 +984,8 @@ export const listProductsPublic = async ({
   ]);
 
   const now = Date.now();
-  const newThresholdMs = PRODUCT_NEW_THRESHOLD_DAYS * 24 * 60 * 60 * 1000;
-
-  // 8. Whitelist mapping for public product cards
   const mappedProducts = await Promise.all(
-    products.map(async (doc) => {
-      // First 2 images only; thumb and medium URLs only
-      const imageKeys = Array.isArray(doc.imageKeys)
-        ? doc.imageKeys.slice(0, 2)
-        : [];
-
-      const images = await Promise.all(
-        imageKeys.map(async (key) => {
-          const variants = deriveProductImageVariants(key);
-          const [thumb, medium] = await Promise.all([
-            getPublicUrl(variants.thumb),
-            getPublicUrl(variants.medium),
-          ]);
-          return { key, thumb, medium };
-        }),
-      );
-
-      // Price calculation
-      const effectivePrice =
-        doc.minEffectivePrice ?? (doc.discountPrice ?? doc.basePrice);
-      const originalPrice = doc.basePrice;
-      const hasVariantPricing =
-        doc.minEffectivePrice !== undefined &&
-        doc.maxEffectivePrice !== undefined
-          ? doc.minEffectivePrice !== doc.maxEffectivePrice
-          : false;
-
-      const discountPercent =
-        originalPrice > effectivePrice
-          ? Math.round(((originalPrice - effectivePrice) / originalPrice) * 100)
-          : 0;
-
-      // Variants summary
-      const variants = Array.isArray(doc.variants) ? doc.variants : [];
-      const totalStock = variants.reduce(
-        (sum, v) => sum + (v.stock || 0),
-        0,
-      );
-
-      const availableSizes = [...new Set(variants.map((v) => v.size))];
-
-      const availableColorsMap = new Map();
-      for (const v of variants) {
-        if (v.color && !availableColorsMap.has(v.color.toLowerCase())) {
-          availableColorsMap.set(v.color.toLowerCase(), {
-            name: v.color,
-            colorHex: v.colorHex || null,
-          });
-        }
-      }
-      const availableColors = Array.from(availableColorsMap.values());
-
-      let stockStatus = 'in_stock';
-      if (totalStock === 0) {
-        stockStatus = 'out_of_stock';
-      } else if (totalStock <= PRODUCT_LOW_STOCK_THRESHOLD) {
-        stockStatus = 'low_stock';
-      }
-
-      const lowStockCount =
-        totalStock > 0 && totalStock <= PRODUCT_LOW_STOCK_THRESHOLD
-          ? totalStock
-          : null;
-
-      const isNew = doc.createdAt
-        ? now - new Date(doc.createdAt).getTime() <= newThresholdMs
-        : false;
-
-      return {
-        id: doc._id.toString(),
-        title: doc.title,
-        slug: doc.slug,
-        images,
-        price: effectivePrice,
-        minPrice: doc.minEffectivePrice ?? effectivePrice,
-        maxPrice: doc.maxEffectivePrice ?? effectivePrice,
-        originalPrice,
-        discountPercent,
-        hasVariantPricing,
-        prices: {
-          effectivePrice,
-          originalPrice,
-          discountPercent,
-          hasVariantPricing,
-          minPrice: doc.minEffectivePrice ?? effectivePrice,
-          maxPrice: doc.maxEffectivePrice ?? effectivePrice,
-        },
-        rating: {
-          average: doc.ratingsSummary?.average || 0,
-          count: doc.ratingsSummary?.count || 0,
-        },
-        gender: doc.gender,
-        fit: doc.fit,
-        colors: availableColors,
-        sizes: availableSizes,
-        variantsSummary: {
-          sizes: availableSizes,
-          colors: availableColors,
-          inStock: totalStock > 0,
-          isLowStock: totalStock > 0 && totalStock <= PRODUCT_LOW_STOCK_THRESHOLD,
-        },
-        stockStatus,
-        lowStockCount,
-        isNew,
-      };
-    }),
+    products.map((doc) => mapProductListingCard(doc, now)),
   );
 
   return {
@@ -1029,6 +1012,382 @@ export const listProductsPublic = async ({
       q: q || null,
       sort,
     },
+  };
+};
+
+export const mapProductListingCard = async (doc, now = Date.now()) => {
+  const newThresholdMs = PRODUCT_NEW_THRESHOLD_DAYS * 24 * 60 * 60 * 1000;
+
+  // First 2 images only; thumb and medium URLs only
+  const imageKeys = Array.isArray(doc.imageKeys) ? doc.imageKeys.slice(0, 2) : [];
+
+  const images = await Promise.all(
+    imageKeys.map(async (key) => {
+      const variants = deriveProductImageVariants(key);
+      const [thumb, medium] = await Promise.all([
+        getPublicUrl(variants.thumb),
+        getPublicUrl(variants.medium),
+      ]);
+      return { key, thumb, medium };
+    }),
+  );
+
+  // Price calculation
+  const effectivePrice =
+    doc.minEffectivePrice ?? (doc.discountPrice ?? doc.basePrice);
+  const originalPrice = doc.basePrice;
+  const hasVariantPricing =
+    doc.minEffectivePrice !== undefined && doc.maxEffectivePrice !== undefined
+      ? doc.minEffectivePrice !== doc.maxEffectivePrice
+      : false;
+
+  const discountPercent =
+    originalPrice > effectivePrice
+      ? Math.round(((originalPrice - effectivePrice) / originalPrice) * 100)
+      : 0;
+
+  // Variants summary
+  const variants = Array.isArray(doc.variants) ? doc.variants : [];
+  const totalStock = variants.reduce((sum, v) => sum + (v.stock || 0), 0);
+  const availableSizes = [...new Set(variants.map((v) => v.size))];
+
+  const availableColorsMap = new Map();
+  for (const v of variants) {
+    if (v.color && !availableColorsMap.has(v.color.toLowerCase())) {
+      availableColorsMap.set(v.color.toLowerCase(), {
+        name: v.color,
+        colorHex: v.colorHex || null,
+      });
+    }
+  }
+  const availableColors = Array.from(availableColorsMap.values());
+
+  let stockStatus = 'in_stock';
+  if (totalStock === 0) {
+    stockStatus = 'out_of_stock';
+  } else if (totalStock <= PRODUCT_LOW_STOCK_THRESHOLD) {
+    stockStatus = 'low_stock';
+  }
+
+  const lowStockCount =
+    totalStock > 0 && totalStock <= PRODUCT_LOW_STOCK_THRESHOLD
+      ? totalStock
+      : null;
+
+  const isNew = doc.createdAt
+    ? now - new Date(doc.createdAt).getTime() <= newThresholdMs
+    : false;
+
+  return {
+    id: doc._id.toString(),
+    title: doc.title,
+    slug: doc.slug,
+    images,
+    price: effectivePrice,
+    minPrice: doc.minEffectivePrice ?? effectivePrice,
+    maxPrice: doc.maxEffectivePrice ?? effectivePrice,
+    originalPrice,
+    discountPercent,
+    hasVariantPricing,
+    prices: {
+      effectivePrice,
+      originalPrice,
+      discountPercent,
+      hasVariantPricing,
+      minPrice: doc.minEffectivePrice ?? effectivePrice,
+      maxPrice: doc.maxEffectivePrice ?? effectivePrice,
+    },
+    rating: {
+      average: doc.ratingsSummary?.average || 0,
+      count: doc.ratingsSummary?.count || 0,
+    },
+    gender: doc.gender,
+    fit: doc.fit,
+    colors: availableColors,
+    sizes: availableSizes,
+    variantsSummary: {
+      sizes: availableSizes,
+      colors: availableColors,
+      inStock: totalStock > 0,
+      isLowStock: totalStock > 0 && totalStock <= PRODUCT_LOW_STOCK_THRESHOLD,
+    },
+    stockStatus,
+    lowStockCount,
+    isNew,
+  };
+};
+
+export const getProductBySlugPublic = async (slug) => {
+  const product = await Product.findOne({
+    slug,
+    isActive: true,
+    isDeleted: false,
+  }).lean();
+
+  if (!product || !product.isActive || product.isDeleted) {
+    throw new AppError('Product not found', 404, 'NOT_FOUND');
+  }
+
+  // Validate category ancestor chain
+  const breadcrumbs = await getActiveCategoryBreadcrumbs(product.category);
+  if (!breadcrumbs) {
+    throw new AppError('Product not found', 404, 'NOT_FOUND');
+  }
+
+  const imageDetailsMap = new Map(
+    (product.imageDetails || []).map((d) => [d.key, d]),
+  );
+
+  const missingDimensionKeys = (product.imageKeys || []).filter(
+    (k) => !imageDetailsMap.get(k)?.width,
+  );
+  if (missingDimensionKeys.length > 0) {
+    try {
+      const serverRecords = await ProcessedImage.find({
+        key: { $in: missingDimensionKeys },
+      }).lean();
+      for (const rec of serverRecords) {
+        imageDetailsMap.set(rec.key, {
+          key: rec.key,
+          width: rec.width,
+          height: rec.height,
+        });
+      }
+    } catch {}
+  }
+
+  const images = await Promise.all(
+    (product.imageKeys || []).map(async (key) => {
+      const variants = deriveProductImageVariants(key);
+      const [thumb, medium, large] = await Promise.all([
+        getPublicUrl(variants.thumb),
+        getPublicUrl(variants.medium),
+        getPublicUrl(variants.large),
+      ]);
+      const detail = imageDetailsMap.get(key);
+      return {
+        key,
+        thumb,
+        medium,
+        large,
+        width: detail?.width ?? null,
+        height: detail?.height ?? null,
+      };
+    }),
+  );
+
+  const formattedVariants = (product.variants || []).map((v) => {
+    const price = v.priceOverride
+      ? (v.priceOverride.discountPrice ?? v.priceOverride.basePrice)
+      : (product.discountPrice ?? product.basePrice);
+    const originalPrice = v.priceOverride
+      ? v.priceOverride.basePrice
+      : product.basePrice;
+
+    return {
+      id: v._id.toString(),
+      color: v.color,
+      colorHex: v.colorHex || null,
+      size: v.size,
+      price,
+      originalPrice,
+      in_stock: v.stock > 0,
+      lowStockCount:
+        v.stock > 0 && v.stock <= PRODUCT_LOW_STOCK_THRESHOLD ? v.stock : null,
+    };
+  });
+
+  const ratingsSummary = {
+    average: product.ratingsSummary?.average || 0,
+    count: product.ratingsSummary?.count || 0,
+  };
+
+  const ratingBreakdown = {
+    1: 0,
+    2: 0,
+    3: 0,
+    4: 0,
+    5: 0,
+  };
+
+  const seo = {
+    title: `${product.title} | Giri Vastralaya`,
+    description: (product.description || '').slice(0, 160).trim(),
+    canonicalPath: `/products/${product.slug}`,
+  };
+
+  return {
+    id: product._id.toString(),
+    title: product.title,
+    slug: product.slug,
+    description: product.description,
+    fabric: product.fabric,
+    fit: product.fit,
+    gender: product.gender,
+    tags: product.tags || [],
+    brand: product.brand || null,
+    images,
+    categoryPath: breadcrumbs,
+    variants: formattedVariants,
+    sizeChart: product.sizeChart || [],
+    ratingsSummary,
+    ratingBreakdown,
+    updatedAt: product.updatedAt,
+    seo,
+  };
+};
+
+export const getRelatedProductsPublic = async (slug) => {
+  const targetProduct = await Product.findOne({
+    slug,
+    isActive: true,
+    isDeleted: false,
+  }).lean();
+
+  if (!targetProduct || !targetProduct.isActive || targetProduct.isDeleted) {
+    throw new AppError('Product not found', 404, 'NOT_FOUND');
+  }
+
+  const breadcrumbs = await getActiveCategoryBreadcrumbs(targetProduct.category);
+  if (!breadcrumbs) {
+    throw new AppError('Product not found', 404, 'NOT_FOUND');
+  }
+
+  const targetCategory = targetProduct.category;
+  const targetTags = targetProduct.tags || [];
+
+  const sameCategoryProducts = await Product.find({
+    category: targetCategory,
+    _id: { $ne: targetProduct._id },
+    isActive: true,
+    isDeleted: false,
+  })
+    .sort({ 'ratingsSummary.count': -1, _id: -1 })
+    .limit(20)
+    .lean();
+
+  const rankBySharedTags = (items) => {
+    return items
+      .map((item) => {
+        const itemTags = item.tags || [];
+        const shared = itemTags.filter((t) => targetTags.includes(t)).length;
+        return { item, shared };
+      })
+      .sort((a, b) => {
+        if (b.shared !== a.shared) return b.shared - a.shared;
+        const bCount = b.item.ratingsSummary?.count || 0;
+        const aCount = a.item.ratingsSummary?.count || 0;
+        if (bCount !== aCount) return bCount - aCount;
+        return a.item._id < b.item._id ? 1 : -1;
+      })
+      .map((entry) => entry.item);
+  };
+
+  let related = rankBySharedTags(sameCategoryProducts);
+
+  if (related.length < 4 && breadcrumbs.length > 1) {
+    const parentBreadcrumb = breadcrumbs[breadcrumbs.length - 2];
+    const parentBranchIds = await getActiveCategoryBranchIds(parentBreadcrumb.slug);
+    const alreadyIncludedIds = new Set([
+      targetProduct._id.toString(),
+      ...related.map((p) => p._id.toString()),
+    ]);
+
+    const parentCandidates = await Product.find({
+      category: { $in: parentBranchIds },
+      _id: { $nin: Array.from(alreadyIncludedIds) },
+      isActive: true,
+      isDeleted: false,
+    })
+      .sort({ 'ratingsSummary.count': -1, _id: -1 })
+      .limit(20)
+      .lean();
+
+    const rankedParent = rankBySharedTags(parentCandidates);
+    related = [...related, ...rankedParent];
+  }
+
+  const finalRelated = related.slice(0, 8);
+  const now = Date.now();
+  return Promise.all(finalRelated.map((p) => mapProductListingCard(p, now)));
+};
+
+export const getHomePageData = async () => {
+  const now = Date.now();
+
+  // 1. Trending: isFeatured = true, fill with popular
+  const featured = await Product.find({
+    isActive: true,
+    isDeleted: false,
+    isFeatured: true,
+  })
+    .sort({ featuredRank: 1, 'ratingsSummary.count': -1, _id: -1 })
+    .limit(8)
+    .lean();
+
+  let trendingProducts = [...featured];
+  if (trendingProducts.length < 8) {
+    const excludeIds = trendingProducts.map((p) => p._id);
+    const popularFill = await Product.find({
+      isActive: true,
+      isDeleted: false,
+      _id: { $nin: excludeIds },
+    })
+      .sort({ 'ratingsSummary.count': -1, 'ratingsSummary.average': -1, _id: -1 })
+      .limit(8 - trendingProducts.length)
+      .lean();
+
+    trendingProducts = [...trendingProducts, ...popularFill];
+  }
+
+  // 2. New Arrivals: 8 newest products where variants have stock > 0
+  const newArrivalsProducts = await Product.find({
+    isActive: true,
+    isDeleted: false,
+    'variants.stock': { $gt: 0 },
+  })
+    .sort({ createdAt: -1, _id: -1 })
+    .limit(8)
+    .lean();
+
+  // 3. Categories: top-level active categories with image and product count
+  const topCategoriesWithSubtrees = await getActiveTopLevelCategoriesWithSubtreeIds();
+  const counts = await Product.aggregate([
+    { $match: { isActive: true, isDeleted: false } },
+    { $group: { _id: '$category', count: { $sum: 1 } } },
+  ]);
+
+  const countMap = new Map(counts.map((c) => [c._id.toString(), c.count]));
+
+  const categories = await Promise.all(
+    topCategoriesWithSubtrees.map(async ({ category, allCategoryIds }) => {
+      const productCount = allCategoryIds.reduce(
+        (sum, catId) => sum + (countMap.get(catId) || 0),
+        0,
+      );
+      const imageUrl = category.imageKey
+        ? await getPublicUrl(category.imageKey)
+        : null;
+
+      return {
+        id: category._id.toString(),
+        name: category.name,
+        slug: category.slug,
+        imageUrl,
+        productCount,
+      };
+    }),
+  );
+
+  const [trending, newArrivals] = await Promise.all([
+    Promise.all(trendingProducts.map((p) => mapProductListingCard(p, now))),
+    Promise.all(newArrivalsProducts.map((p) => mapProductListingCard(p, now))),
+  ]);
+
+  return {
+    trending,
+    newArrivals,
+    categories,
   };
 };
 

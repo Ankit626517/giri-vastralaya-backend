@@ -20,6 +20,7 @@ process.env.RATE_LIMIT_WINDOW_MS = '60000';
 const { default: app } = await import('../../src/app/app.js');
 const { default: s3Client } = await import('../../src/config/s3.js');
 const { default: Category } = await import('../../src/models/category-model.js');
+const { default: ProcessedImage } = await import('../../src/models/processed-image-model.js');
 const { default: Product } = await import('../../src/models/product-model.js');
 const { default: User } = await import('../../src/models/user-model.js');
 const { createAccessToken } = await import('../../src/utils/token.js');
@@ -62,10 +63,15 @@ const originalProductFind = Product.find;
 const originalProductCountDocuments = Product.countDocuments;
 const originalProductSave = Product.prototype.save;
 const originalProductFindOneAndUpdate = Product.findOneAndUpdate;
+const originalProcessedImageFind = ProcessedImage.find;
 
 Product.prototype.save = async function () {
   return this;
 };
+
+ProcessedImage.find = () => ({
+  lean: async () => [],
+});
 
 test.after(() => {
   User.findOne = originalUserFindOne;
@@ -76,6 +82,7 @@ test.after(() => {
   Product.countDocuments = originalProductCountDocuments;
   Product.prototype.save = originalProductSave;
   Product.findOneAndUpdate = originalProductFindOneAndUpdate;
+  ProcessedImage.find = originalProcessedImageFind;
 });
 
 const leafCategoryId = '507f1f77bcf86cd799439001';

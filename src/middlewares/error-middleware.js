@@ -1,8 +1,17 @@
 import { AppError } from '../utils/app-error.js';
 import logger from '../utils/logger.js';
+import { sanitizeRequestPath } from './request-logger-middleware.js';
+
+export const scrubSensitiveMessage = (text) => {
+  if (typeof text !== 'string') return text;
+  return text
+    .replace(/\/reset-password\/[^/\s?#]+/gi, '/reset-password/:token')
+    .replace(/\/verify-email\/[^/\s?#]+/gi, '/verify-email/:token');
+};
 
 export const notFound = (request, _response, next) => {
-  next(new AppError(`Route ${request.originalUrl} was not found`, 404, 'NOT_FOUND'));
+  const safePath = sanitizeRequestPath(request);
+  next(new AppError(`Route ${safePath} was not found`, 404, 'NOT_FOUND'));
 };
 
 export const errorHandler = (error, request, response, _next) => {
@@ -13,8 +22,8 @@ export const errorHandler = (error, request, response, _next) => {
     requestId: request?.id,
     code: isOperational ? error.code : 'INTERNAL_SERVER_ERROR',
     errorName: error.name,
-    message: error.message || 'Unexpected server error',
-    stack: error.stack,
+    message: scrubSensitiveMessage(error.message) || 'Unexpected server error',
+    stack: scrubSensitiveMessage(error.stack),
     statusCode,
   });
 
