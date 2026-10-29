@@ -32,7 +32,7 @@ export const COMMON_SIZES = [
 ];
 
 // Validated size string: trimmed, uppercase, 1 to 10 chars (letters, numbers, hyphen, slash)
-export const SIZE_FORMAT_REGEX = /^[A-Z0-9\-\/]{1,10}$/;
+export const SIZE_FORMAT_REGEX = /^[A-Z0-9\-/]{1,10}$/;
 
 // Hex color code format: #RRGGBB
 export const COLOR_HEX_REGEX = /^#[0-9A-Fa-f]{6}$/;

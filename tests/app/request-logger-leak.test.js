@@ -16,7 +16,7 @@ process.env.RATE_LIMIT_MAX_REQUESTS = '100';
 process.env.RATE_LIMIT_WINDOW_MS = '60000';
 
 const { default: app } = await import('../../src/app/app.js');
-const { createRequestLogger, sanitizeRequestPath } = await import(
+const { sanitizeRequestPath } = await import(
   '../../src/middlewares/request-logger-middleware.js'
 );
 const { scrubSensitiveMessage } = await import('../../src/middlewares/error-middleware.js');

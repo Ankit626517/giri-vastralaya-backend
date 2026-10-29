@@ -1,0 +1,4 @@
+package-lock.json
+logs
+node_modules
+postman/*.json

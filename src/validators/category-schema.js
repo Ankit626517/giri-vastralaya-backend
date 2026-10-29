@@ -12,7 +12,7 @@ const categoryImageKeySchema = z
     message: 'imageKey must not contain path traversal (..) or backslashes',
   })
   .refine(
-    (val) => /^categories\/[a-zA-Z0-9_\-\/]+\.(jpg|jpeg|png|webp)$/i.test(val),
+    (val) => /^categories\/[a-zA-Z0-9_/-]+\.(jpg|jpeg|png|webp)$/i.test(val),
     {
       message:
         'imageKey must start with categories/ and have a valid image extension (.jpg, .jpeg, .png, .webp)',

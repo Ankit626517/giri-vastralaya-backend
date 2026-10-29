@@ -61,12 +61,8 @@ export const startServer = async () => {
   const port = getPort();
 
   const server = app.listen(port, () => {
-    console.log('\n========================================');
-    console.log('🚀 Server started successfully!');
-    console.log(`🌐 Server URL: http://localhost:${port}`);
-    console.log(`📡 Port: ${port}`);
-    console.log(`🟢 Environment: ${process.env.NODE_ENV || 'development'}`);
-    console.log('========================================\n');
+    logger.info(`Server started successfully on port ${port} (env: ${process.env.NODE_ENV || 'development'})`);
+    logger.info(`Server URL: http://localhost:${port}`);
   });
 
   const handleShutdown = createGracefulShutdownHandler(server);
@@ -79,8 +75,7 @@ export const startServer = async () => {
 
 if (process.env.NODE_ENV !== 'test') {
   startServer().catch((error) => {
-    console.error('\n❌ Server could not start.');
-    console.error('Reason:', error.message);
+    logger.error(`Server could not start: ${error.message}`);
     process.exitCode = 1;
   });
 }

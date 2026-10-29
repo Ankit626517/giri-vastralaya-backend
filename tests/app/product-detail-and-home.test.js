@@ -21,16 +21,12 @@ const { default: app } = await import('../../src/app/app.js');
 const { default: Category } = await import('../../src/models/category-model.js');
 const { default: Product } = await import('../../src/models/product-model.js');
 const { default: ProcessedImage } = await import('../../src/models/processed-image-model.js');
-const {
-  getProductBySlugPublic,
-  getRelatedProductsPublic,
-  getHomePageData,
-  resolveProductImageDetails,
-} = await import('../../src/services/product-service.js');
-const {
-  createProductRequestSchema,
-  updateProductRequestSchema,
-} = await import('../../src/validators/product-schema.js');
+const { resolveProductImageDetails } = await import(
+  '../../src/services/product-service.js'
+);
+const { createProductRequestSchema } = await import(
+  '../../src/validators/product-schema.js'
+);
 const { MAX_PRODUCT_IMAGES } = await import('../../src/constants/product-constants.js');
 const { invalidateCategoryCache } = await import('../../src/services/category-service.js');
 
@@ -462,12 +458,10 @@ test('GET /api/v1/home returns trending, newArrivals, and top-level categories w
   // Call 1: featured products
   // Call 2: popular fill
   // Call 3: new arrivals (stock > 0)
-  let findCount = 0;
   Product.find = (filter) => ({
     sort: () => ({
-      limit: (l) => ({
+      limit: () => ({
         lean: async () => {
-          findCount += 1;
           if (filter.isFeatured) {
             return [
               mockProductDoc('1', 'Featured Top', true, 1, 10),

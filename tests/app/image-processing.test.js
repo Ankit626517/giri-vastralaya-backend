@@ -28,17 +28,12 @@ ProcessedImage.findOneAndUpdate = async () => ({});
 test.after(() => {
   ProcessedImage.findOneAndUpdate = originalProcessedImageFindOneAndUpdate;
 });
-const {
-  deriveProductImageVariants,
-  PROCESSED_PRODUCT_IMAGE_REGEX,
-  STAGING_PRODUCT_IMAGE_REGEX,
-} = await import('../../src/utils/product-image-helper.js');
-const {
-  processStagedProductImage,
-  resetActiveProcessingCount,
-  MAX_CONCURRENT_PROCESSING,
-  SHARP_INPUT_PIXEL_LIMIT,
-} = await import('../../src/services/image-processing-service.js');
+const { deriveProductImageVariants } = await import(
+  '../../src/utils/product-image-helper.js'
+);
+const { resetActiveProcessingCount } = await import(
+  '../../src/services/image-processing-service.js'
+);
 
 const adminId = '507f191e810c19729de860ea';
 const customerId = '507f191e810c19729de860eb';

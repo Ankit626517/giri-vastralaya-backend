@@ -25,16 +25,6 @@ const { default: Product } = await import('../../src/models/product-model.js');
 const { default: User } = await import('../../src/models/user-model.js');
 const { createAccessToken } = await import('../../src/utils/token.js');
 const { DEFAULT_APPAREL_GST_RULE } = await import('../../src/constants/product-constants.js');
-const {
-  applyProductVariantStockUpdate,
-  createProduct,
-  getProductByIdAdmin,
-  listProductsAdmin,
-  saveProductWithSlugRetry,
-  softDeleteProduct,
-  toggleProductActive,
-  updateProduct,
-} = await import('../../src/services/product-service.js');
 
 const adminUser = {
   _id: '507f1f77bcf86cd799439011',
@@ -356,7 +346,7 @@ test('POST /api/v1/admin/products validates GST percent: allows 0, 5, 18, option
   Product.findOne = async () => null;
 
   // Omitted gstPercent is valid
-  const { gstPercent, ...payloadWithoutGst } = validProductPayload;
+  const { gstPercent: _gstPercent, ...payloadWithoutGst } = validProductPayload;
   const noGstRes = await request(app)
     .post('/api/v1/admin/products')
     .set('Authorization', `Bearer ${adminToken}`)

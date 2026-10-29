@@ -20,10 +20,9 @@ process.env.RATE_LIMIT_WINDOW_MS = '60000';
 const { default: app } = await import('../../src/app/app.js');
 const { default: Category } = await import('../../src/models/category-model.js');
 const { default: Product } = await import('../../src/models/product-model.js');
-const {
-  computeProductEffectivePrices,
-  listProductsPublic,
-} = await import('../../src/services/product-service.js');
+const { computeProductEffectivePrices } = await import(
+  '../../src/services/product-service.js'
+);
 const {
   getActiveCategoryBranchIds,
   invalidateCategoryCache,

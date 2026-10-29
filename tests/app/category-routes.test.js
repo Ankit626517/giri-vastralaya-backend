@@ -28,8 +28,6 @@ const {
   getCategoryBySlug,
   getCategoryDepth,
   getCategoryTree,
-  getSubtreeHeight,
-  isDescendant,
   saveCategoryWithSlugRetry,
   updateCategory,
 } = await import('../../src/services/category-service.js');

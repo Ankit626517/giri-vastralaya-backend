@@ -112,11 +112,10 @@ export const createCategory = async ({
   isActive = true,
   sortOrder = 0,
 }) => {
-  let parentDoc = null;
-  let baseSlug = '';
+  let baseSlug;
 
   if (parent) {
-    parentDoc = await Category.findOne({ _id: parent, isDeleted: false });
+    const parentDoc = await Category.findOne({ _id: parent, isDeleted: false });
     if (!parentDoc) {
       throw new AppError(
         'Parent category not found or has been deleted',

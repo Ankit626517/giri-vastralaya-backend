@@ -12,6 +12,7 @@ export const sanitizeSearchQuery = (q) => {
   return q
     .replace(/["\u201C\u201D]/g, ' ') // Neutralize double quotes
     .replace(/(^|\s)-+/g, '$1') // Neutralize leading minus search negation operators
+    // eslint-disable-next-line no-control-regex
     .replace(/[\x00-\x1F\x7F]/g, '') // Strip control characters
     .replace(/\s+/g, ' ')
     .trim();
