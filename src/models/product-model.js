@@ -203,6 +203,20 @@ const productSchema = new Schema(
         message: 'Discount price must be an integer in paise or null',
       },
     },
+    minEffectivePrice: {
+      type: Number,
+      validate: {
+        validator: (val) => val === undefined || Number.isInteger(val),
+        message: 'minEffectivePrice must be an integer in paise',
+      },
+    },
+    maxEffectivePrice: {
+      type: Number,
+      validate: {
+        validator: (val) => val === undefined || Number.isInteger(val),
+        message: 'maxEffectivePrice must be an integer in paise',
+      },
+    },
     sizeChart: {
       type: [sizeChartItemSchema],
       default: [],
@@ -271,21 +285,37 @@ productSchema.index(
 
 productSchema.index(
   { 'variants.sku': 1 },
-  {
-    unique: true,
-    partialFilterExpression: { isDeleted: false },
-  },
+  { unique: true },
 );
 
-productSchema.index({ category: 1, isActive: 1, isDeleted: false });
-productSchema.index({ gender: 1, isActive: 1, isDeleted: false });
-productSchema.index({ basePrice: 1 });
-productSchema.index({ createdAt: -1 });
+productSchema.index({ isActive: 1, isDeleted: 1, minEffectivePrice: 1, _id: 1 });
+productSchema.index({ isActive: 1, isDeleted: 1, createdAt: -1, _id: -1 });
+productSchema.index({
+  isActive: 1,
+  isDeleted: 1,
+  'ratingsSummary.average': -1,
+  'ratingsSummary.count': -1,
+  _id: -1,
+});
+productSchema.index({
+  isActive: 1,
+  isDeleted: 1,
+  'ratingsSummary.count': -1,
+  'ratingsSummary.average': -1,
+  _id: -1,
+});
+productSchema.index({ isActive: 1, isDeleted: 1, category: 1, minEffectivePrice: 1, _id: 1 });
+productSchema.index({ isActive: 1, isDeleted: 1, gender: 1, _id: 1 });
+productSchema.index({ 'variants.size': 1, 'variants.color': 1 });
 productSchema.index(
   { title: 'text', tags: 'text', description: 'text' },
-  { weights: { title: 10, tags: 5, description: 1 } },
+  {
+    weights: { title: 10, tags: 5, description: 1 },
+    default_language: 'none',
+  },
 );
 
 const Product = mongoose.models.Product || model('Product', productSchema);
 
 export default Product;
+

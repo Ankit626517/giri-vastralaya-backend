@@ -4,6 +4,10 @@ import {
   createProduct,
   getProductByIdAdmin,
   listProductsAdmin,
+  softDeleteProduct,
+  toggleProductActive,
+  updateProduct,
+  updateVariantStock,
 } from '../controllers/product-controller.js';
 import { authorize, protect } from '../middlewares/auth-middleware.js';
 import { validate } from '../middlewares/validation-middleware.js';
@@ -12,6 +16,9 @@ import {
   createProductRequestSchema,
   listProductsAdminQuerySchema,
   productIdParamSchema,
+  toggleProductActiveRequestSchema,
+  updateProductRequestSchema,
+  updateVariantStockRequestSchema,
 } from '../validators/product-schema.js';
 
 const router = Router();
@@ -37,4 +44,29 @@ router.get(
   asyncHandler(getProductByIdAdmin),
 );
 
+router.patch(
+  '/:id',
+  validate(updateProductRequestSchema),
+  asyncHandler(updateProduct),
+);
+
+router.patch(
+  '/:id/active',
+  validate(toggleProductActiveRequestSchema),
+  asyncHandler(toggleProductActive),
+);
+
+router.patch(
+  '/:id/variants/:variantId/stock',
+  validate(updateVariantStockRequestSchema),
+  asyncHandler(updateVariantStock),
+);
+
+router.delete(
+  '/:id',
+  validate(productIdParamSchema),
+  asyncHandler(softDeleteProduct),
+);
+
 export default router;
+

@@ -150,7 +150,9 @@ export const createCategory = async ({
     sortOrder: sortOrder ?? 0,
   });
 
-  return saveCategoryWithSlugRetry(category, baseSlug);
+  const saved = await saveCategoryWithSlugRetry(category, baseSlug);
+  invalidateCategoryCache();
+  return saved;
 };
 
 export const updateCategory = async (id, updates) => {
@@ -239,7 +241,9 @@ export const updateCategory = async (id, updates) => {
     category.sortOrder = updates.sortOrder;
   }
 
-  return saveCategoryWithSlugRetry(category, baseSlug || category.slug);
+  const result = await saveCategoryWithSlugRetry(category, baseSlug || category.slug);
+  invalidateCategoryCache();
+  return result;
 };
 
 export const toggleCategoryActive = async (id, isActive) => {
@@ -251,6 +255,8 @@ export const toggleCategoryActive = async (id, isActive) => {
 
   category.isActive = isActive;
   await category.save();
+
+  invalidateCategoryCache();
 
   return category;
 };
@@ -281,6 +287,8 @@ export const deleteCategory = async (id) => {
   category.isActive = false;
   await category.save();
 
+  invalidateCategoryCache();
+
   return {
     id: category._id,
     name: category.name,
@@ -288,7 +296,72 @@ export const deleteCategory = async (id) => {
   };
 };
 
+let activeCategoryTreeCache = {
+  expiresAt: 0,
+  categories: null,
+};
+
+export const invalidateCategoryCache = () => {
+  activeCategoryTreeCache = {
+    expiresAt: 0,
+    categories: null,
+  };
+};
+
+export const getActiveCategoryBranchIds = async (slug) => {
+  const now = Date.now();
+  let categories = activeCategoryTreeCache.categories;
+
+  if (!categories || now > activeCategoryTreeCache.expiresAt) {
+    categories = await Category.find({
+      isActive: true,
+      isDeleted: false,
+    }).lean();
+
+    activeCategoryTreeCache = {
+      expiresAt: now + 60 * 1000,
+      categories,
+    };
+  }
+
+  const targetCategory = categories.find((c) => c.slug === slug);
+  if (!targetCategory) {
+    return [];
+  }
+
+  // Verify that all ancestors in the chain are active and non-deleted
+  const byId = new Map(categories.map((c) => [c._id.toString(), c]));
+  let current = targetCategory;
+
+  while (current.parent) {
+    const parentId = current.parent.toString();
+    const parent = byId.get(parentId);
+    if (!parent || !parent.isActive || parent.isDeleted) {
+      return [];
+    }
+    current = parent;
+  }
+
+  // Collect category and all active descendants in-memory
+  const resultIds = [targetCategory._id];
+  const queue = [targetCategory._id.toString()];
+
+  while (queue.length > 0) {
+    const parentId = queue.shift();
+    const children = categories.filter(
+      (c) => c.parent && c.parent.toString() === parentId,
+    );
+    for (const child of children) {
+      resultIds.push(child._id);
+      queue.push(child._id.toString());
+    }
+  }
+
+  return resultIds;
+};
+
 export const getCategoryTree = async () => {
+
   const categories = await Category.find({
     isDeleted: false,
     isActive: true,

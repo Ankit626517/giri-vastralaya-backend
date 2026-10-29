@@ -8,7 +8,9 @@
     "doc": "docs"
   },
   "scripts": {
+    "backfill:effective-price": "node scripts/backfill-effective-price.js",
     "dev": "node --watch src/server/server.js",
+    "migrate:indexes": "node scripts/migrate-indexes.js",
     "seed:admin": "node scripts/seed-admin.js",
     "seed:categories": "node scripts/seed-categories.js",
     "start": "node src/server/server.js",

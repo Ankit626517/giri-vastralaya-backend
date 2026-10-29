@@ -225,3 +225,177 @@ export const listProductsAdminQuerySchema = z.object({
     })
     .strict(),
 });
+
+const updateVariantItemSchema = z
+  .object({
+    _id: z.string().regex(mongoIdRegex, 'Invalid variant ID format').optional(),
+    color: z.string().trim().min(1, 'Variant color is required').max(50),
+    colorHex: colorHexSchema,
+    size: sizeSchema,
+    sku: z
+      .string()
+      .trim()
+      .min(1, 'Variant SKU is required')
+      .max(50)
+      .transform((val) => val.toUpperCase()),
+    stock: z
+      .number()
+      .int('Variant stock must be an integer')
+      .min(0, 'Variant stock must be zero or positive')
+      .optional(),
+    priceOverride: variantPriceOverrideSchema.nullable().optional(),
+  })
+  .strict();
+
+export const updateProductRequestSchema = z.object({
+  body: z
+    .object({
+      version: z
+        .number({ required_error: 'version is required' })
+        .int('Version must be an integer')
+        .min(0, 'Version cannot be negative'),
+      regenerateSlug: z.boolean().optional(),
+      title: z.string().trim().min(1, 'Title cannot be empty').max(200).optional(),
+      description: z.string().trim().min(1, 'Description cannot be empty').max(5000).optional(),
+      category: z.string().regex(mongoIdRegex, 'Invalid category ID format').optional(),
+      brand: z.string().trim().max(100).optional(),
+      gender: z.enum(PRODUCT_GENDER, {
+        errorMap: () => ({
+          message: `Gender must be one of: ${PRODUCT_GENDER.join(', ')}`,
+        }),
+      }).optional(),
+      fabric: z.string().trim().min(1, 'Fabric cannot be empty').max(100).optional(),
+      fit: z.enum(PRODUCT_FIT, {
+        errorMap: () => ({
+          message: `Fit must be one of: ${PRODUCT_FIT.join(', ')}`,
+        }),
+      }).optional(),
+      tags: z.array(z.string().trim().min(1).max(50)).optional(),
+      imageKeys: z
+        .array(productImageKeySchema)
+        .min(1, 'At least one product image is required if updating imageKeys')
+        .optional(),
+      basePrice: z
+        .number()
+        .int('Base price must be an integer in paise')
+        .positive('Base price must be greater than zero')
+        .optional(),
+      discountPrice: z
+        .number()
+        .int('Discount price must be an integer in paise')
+        .min(0, 'Discount price cannot be negative')
+        .nullable()
+        .optional(),
+      sizeChart: z.array(sizeChartItemSchema).optional(),
+      hsnCode: z
+        .string()
+        .trim()
+        .refine((val) => HSN_CODE_REGEX.test(val), {
+          message: 'HSN code must be 4, 6, or 8 digits',
+        })
+        .optional(),
+      gstPercent: z
+        .number()
+        .refine((val) => ALLOWED_GST_PERCENTS.includes(val), {
+          message: `GST percent must be one of: ${ALLOWED_GST_PERCENTS.join(', ')}`,
+        })
+        .nullable()
+        .optional(),
+      variants: z
+        .array(updateVariantItemSchema)
+        .min(1, 'At least one product variant is required if updating variants')
+        .refine(
+          (variants) => {
+            const skus = variants.map((v) => v.sku);
+            return new Set(skus).size === skus.length;
+          },
+          {
+            message: 'All variant SKUs in a product must be unique',
+          },
+        )
+        .optional(),
+      isActive: z.boolean().optional(),
+    })
+    .strict()
+    .refine(
+      (data) => {
+        if (
+          data.discountPrice !== undefined &&
+          data.discountPrice !== null &&
+          data.basePrice !== undefined
+        ) {
+          return data.discountPrice < data.basePrice;
+        }
+        return true;
+      },
+      {
+        message: 'Discount price must be lower than base price',
+        path: ['discountPrice'],
+      },
+    )
+    .refine(
+      (data) => {
+        const bodyKeys = Object.keys(data).filter((k) => k !== 'version');
+        return bodyKeys.length > 0;
+      },
+      {
+        message: 'At least one field other than version must be provided for update',
+      },
+    ),
+  params: z
+    .object({
+      id: z.string().regex(mongoIdRegex, 'Invalid product ID format'),
+    })
+    .strict(),
+  query: emptyObject,
+});
+
+export const toggleProductActiveRequestSchema = z.object({
+  body: z
+    .object({
+      isActive: z.boolean().optional(),
+    })
+    .strict(),
+  params: z
+    .object({
+      id: z.string().regex(mongoIdRegex, 'Invalid product ID format'),
+    })
+    .strict(),
+  query: emptyObject,
+});
+
+export const updateVariantStockRequestSchema = z.object({
+  body: z
+    .object({
+      stock: z
+        .number()
+        .int('Stock must be an integer')
+        .min(0, 'Stock cannot be negative')
+        .optional(),
+      adjustment: z
+        .number()
+        .int('Adjustment must be an integer')
+        .optional(),
+      reason: z
+        .string({ required_error: 'Reason is required' })
+        .trim()
+        .min(1, 'Reason cannot be empty')
+        .max(200, 'Reason must not exceed 200 characters'),
+    })
+    .strict()
+    .refine(
+      (data) =>
+        (data.stock !== undefined && data.adjustment === undefined) ||
+        (data.stock === undefined && data.adjustment !== undefined),
+      {
+        message: 'Must provide either stock (absolute) or adjustment (delta), not both',
+      },
+    ),
+  params: z
+    .object({
+      id: z.string().regex(mongoIdRegex, 'Invalid product ID format'),
+      variantId: z.string().regex(mongoIdRegex, 'Invalid variant ID format'),
+    })
+    .strict(),
+  query: emptyObject,
+});

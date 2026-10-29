@@ -18,16 +18,21 @@ process.env.RATE_LIMIT_MAX_REQUESTS = '100';
 process.env.RATE_LIMIT_WINDOW_MS = '60000';
 
 const { default: app } = await import('../../src/app/app.js');
+const { default: s3Client } = await import('../../src/config/s3.js');
 const { default: Category } = await import('../../src/models/category-model.js');
 const { default: Product } = await import('../../src/models/product-model.js');
 const { default: User } = await import('../../src/models/user-model.js');
 const { createAccessToken } = await import('../../src/utils/token.js');
 const { DEFAULT_APPAREL_GST_RULE } = await import('../../src/constants/product-constants.js');
 const {
+  applyProductVariantStockUpdate,
   createProduct,
   getProductByIdAdmin,
   listProductsAdmin,
   saveProductWithSlugRetry,
+  softDeleteProduct,
+  toggleProductActive,
+  updateProduct,
 } = await import('../../src/services/product-service.js');
 
 const adminUser = {
@@ -56,6 +61,7 @@ const originalProductFindOne = Product.findOne;
 const originalProductFind = Product.find;
 const originalProductCountDocuments = Product.countDocuments;
 const originalProductSave = Product.prototype.save;
+const originalProductFindOneAndUpdate = Product.findOneAndUpdate;
 
 Product.prototype.save = async function () {
   return this;
@@ -69,6 +75,7 @@ test.after(() => {
   Product.find = originalProductFind;
   Product.countDocuments = originalProductCountDocuments;
   Product.prototype.save = originalProductSave;
+  Product.findOneAndUpdate = originalProductFindOneAndUpdate;
 });
 
 const leafCategoryId = '507f1f77bcf86cd799439001';
@@ -620,3 +627,743 @@ test('GET /api/v1/admin/products lists products with pagination and GET /:id ret
 
   assert.equal(notFoundRes.body.code, 'PRODUCT_NOT_FOUND');
 });
+
+test('PATCH /api/v1/admin/products/:id requires admin authentication and version field', async () => {
+  User.findOne = async () => customerUser;
+
+  // 1. Unauthenticated -> 401
+  await request(app)
+    .patch('/api/v1/admin/products/507f1f77bcf86cd799439555')
+    .send({ title: 'New Title', version: 0 })
+    .expect(401);
+
+  // 2. Customer token -> 403
+  await request(app)
+    .patch('/api/v1/admin/products/507f1f77bcf86cd799439555')
+    .set('Authorization', `Bearer ${customerToken}`)
+    .send({ title: 'New Title', version: 0 })
+    .expect(403);
+
+  // 3. Admin token but missing version -> 400
+  User.findOne = async () => adminUser;
+  const missingVersionRes = await request(app)
+    .patch('/api/v1/admin/products/507f1f77bcf86cd799439555')
+    .set('Authorization', `Bearer ${adminToken}`)
+    .send({ title: 'New Title' })
+    .expect(400);
+
+  assert.equal(missingVersionRes.body.code, 'VALIDATION_ERROR');
+});
+
+test('PATCH /api/v1/admin/products/:id atomic conditional concurrency: two parallel requests with same version -> exactly one wins, one gets 409', async () => {
+  User.findOne = async () => adminUser;
+
+  let currentVersion = 0;
+  const mockProduct = {
+    _id: '507f1f77bcf86cd799439555',
+    title: 'Concur Shirt',
+    slug: 'concur-shirt',
+    description: 'Initial description',
+    category: leafCategoryId,
+    basePrice: 199900,
+    discountPrice: 149900,
+    imageKeys: ['products/prod-img-11111111-1111-1111-1111-111111111111-large.webp'],
+    variants: [
+      {
+        _id: '507f1f77bcf86cd799439001',
+        color: 'White',
+        size: 'M',
+        sku: 'CONCUR-WHT-M',
+        stock: 20,
+      },
+    ],
+    isActive: true,
+    isDeleted: false,
+    get __v() {
+      return currentVersion;
+    },
+    set __v(v) {
+      currentVersion = v;
+    },
+  };
+
+  Product.findOne = async (query) => {
+    if (query._id === mockProduct._id && query.isDeleted === false) {
+      return { ...mockProduct, variants: [...mockProduct.variants] };
+    }
+    return null;
+  };
+
+  // Simulate atomic MongoDB findOneAndUpdate with document write locking
+  let lockAcquired = false;
+  Product.findOneAndUpdate = async (filter, update) => {
+    // Wait slightly if lock is held to simulate MongoDB row lock
+    while (lockAcquired) {
+      await new Promise((r) => setTimeout(r, 5));
+    }
+    lockAcquired = true;
+    try {
+      if (filter._id === mockProduct._id && filter.__v === currentVersion) {
+        currentVersion += 1;
+        mockProduct.description = update.$set.description || mockProduct.description;
+        return {
+          ...mockProduct,
+          __v: currentVersion,
+          populate: () => ({ ...mockProduct, __v: currentVersion }),
+        };
+      }
+      return null; // Version condition failed
+    } finally {
+      lockAcquired = false;
+    }
+  };
+
+  // Fire two concurrent requests with version: 0
+  const [res1, res2] = await Promise.all([
+    request(app)
+      .patch(`/api/v1/admin/products/${mockProduct._id}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ description: 'Update from Admin A', version: 0 }),
+    request(app)
+      .patch(`/api/v1/admin/products/${mockProduct._id}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ description: 'Update from Admin B', version: 0 }),
+  ]);
+
+  const statuses = [res1.status, res2.status].sort();
+  assert.deepEqual(statuses, [200, 409], 'Exactly one request must succeed and the other must receive 409');
+
+  const conflictRes = res1.status === 409 ? res1 : res2;
+  assert.equal(conflictRes.body.code, 'CONCURRENT_MODIFICATION');
+});
+
+test('PATCH /api/v1/admin/products/:id does not regenerate slug on title change unless regenerateSlug is true', async () => {
+  User.findOne = async () => adminUser;
+
+  const mockProduct = {
+    _id: '507f1f77bcf86cd799439555',
+    title: 'Old Title Shirt',
+    slug: 'old-title-shirt',
+    description: 'Description',
+    category: leafCategoryId,
+    basePrice: 199900,
+    imageKeys: ['products/prod-img-11111111-1111-1111-1111-111111111111-large.webp'],
+    variants: [
+      {
+        _id: '507f1f77bcf86cd799439001',
+        color: 'White',
+        size: 'M',
+        sku: 'OLD-SKU-M',
+        stock: 10,
+      },
+    ],
+    isActive: true,
+    isDeleted: false,
+    __v: 0,
+  };
+
+  Product.findOne = async (query) => {
+    if (query._id === mockProduct._id) return { ...mockProduct };
+    if (query.slug === 'new-title-shirt') return null;
+    return null;
+  };
+
+  let capturedSet = null;
+  Product.findOneAndUpdate = async (filter, update) => {
+    capturedSet = update.$set;
+    return {
+      ...mockProduct,
+      ...update.$set,
+      __v: 1,
+      populate: () => ({ ...mockProduct, ...update.$set, __v: 1 }),
+    };
+  };
+
+  // 1. Title change without regenerateSlug -> slug stays unchanged
+  const resNoRegen = await request(app)
+    .patch(`/api/v1/admin/products/${mockProduct._id}`)
+    .set('Authorization', `Bearer ${adminToken}`)
+    .send({ title: 'New Title Shirt', version: 0 })
+    .expect(200);
+
+  assert.equal(resNoRegen.body.success, true);
+  assert.equal(capturedSet.title, 'New Title Shirt');
+  assert.equal(capturedSet.slug, undefined, 'Slug must not be modified when regenerateSlug is omitted');
+
+  // 2. Title change with regenerateSlug: true -> slug is updated
+  const resWithRegen = await request(app)
+    .patch(`/api/v1/admin/products/${mockProduct._id}`)
+    .set('Authorization', `Bearer ${adminToken}`)
+    .send({ title: 'New Title Shirt', regenerateSlug: true, version: 0 })
+    .expect(200);
+
+  assert.equal(resWithRegen.body.success, true);
+  assert.equal(capturedSet.slug, 'new-title-shirt');
+});
+
+test('PATCH /api/v1/admin/products/:id validates merged result for prices and price overrides', async () => {
+  User.findOne = async () => adminUser;
+
+  const mockProduct = {
+    _id: '507f1f77bcf86cd799439555',
+    title: 'Merged Price Shirt',
+    slug: 'merged-price-shirt',
+    description: 'Description',
+    category: leafCategoryId,
+    basePrice: 199900, // Rs 1,999
+    discountPrice: 149900, // Rs 1,499
+    imageKeys: ['products/prod-img-11111111-1111-1111-1111-111111111111-large.webp'],
+    variants: [
+      {
+        _id: '507f1f77bcf86cd799439001',
+        color: 'White',
+        size: 'M',
+        sku: 'MERGE-WHT-M',
+        stock: 10,
+      },
+    ],
+    isActive: true,
+    isDeleted: false,
+    __v: 0,
+  };
+
+  Product.findOne = async () => ({ ...mockProduct, variants: [...mockProduct.variants] });
+
+  // 1. Partial update setting discountPrice >= existing basePrice -> 400
+  const badDiscountRes = await request(app)
+    .patch(`/api/v1/admin/products/${mockProduct._id}`)
+    .set('Authorization', `Bearer ${adminToken}`)
+    .send({ discountPrice: 200000, version: 0 })
+    .expect(400);
+
+  assert.equal(badDiscountRes.body.code, 'INVALID_PRICE');
+
+  // 2. Partial update setting lower basePrice <= existing discountPrice -> 400
+  const badBasePriceRes = await request(app)
+    .patch(`/api/v1/admin/products/${mockProduct._id}`)
+    .set('Authorization', `Bearer ${adminToken}`)
+    .send({ basePrice: 100000, version: 0 })
+    .expect(400);
+
+  assert.equal(badBasePriceRes.body.code, 'INVALID_PRICE');
+
+  // 3. Variant price override with discountPrice >= basePrice -> 400
+  const badVariantPriceRes = await request(app)
+    .patch(`/api/v1/admin/products/${mockProduct._id}`)
+    .set('Authorization', `Bearer ${adminToken}`)
+    .send({
+      variants: [
+        {
+          _id: '507f1f77bcf86cd799439001',
+          color: 'White',
+          size: 'M',
+          sku: 'MERGE-WHT-M',
+          priceOverride: {
+            basePrice: 100000,
+            discountPrice: 150000,
+          },
+        },
+      ],
+      version: 0,
+    })
+    .expect(400);
+
+  assert.equal(badVariantPriceRes.body.code, 'VALIDATION_ERROR');
+});
+
+test('PATCH /api/v1/admin/products/:id variant rules: matches by _id, rejects stock edit, blocks removal with stock > 0, allows SKU rename and new variant stock', async () => {
+  User.findOne = async () => adminUser;
+
+  const variant1Id = '507f1f77bcf86cd799439001';
+  const variant2Id = '507f1f77bcf86cd799439002';
+
+  const mockProduct = {
+    _id: '507f1f77bcf86cd799439555',
+    title: 'Variant Rule Shirt',
+    slug: 'variant-rule-shirt',
+    description: 'Description',
+    category: leafCategoryId,
+    basePrice: 199900,
+    imageKeys: ['products/prod-img-11111111-1111-1111-1111-111111111111-large.webp'],
+    variants: [
+      {
+        _id: variant1Id,
+        color: 'White',
+        size: 'M',
+        sku: 'RULE-WHT-M',
+        stock: 15,
+      },
+      {
+        _id: variant2Id,
+        color: 'Blue',
+        size: 'L',
+        sku: 'RULE-BLU-L',
+        stock: 0,
+      },
+    ],
+    isActive: true,
+    isDeleted: false,
+    __v: 0,
+  };
+
+  Product.findOne = async (query) => {
+    if (query._id === mockProduct._id) return { ...mockProduct, variants: [...mockProduct.variants] };
+    return null;
+  };
+
+  // 1. Existing variant contains stock in payload -> 400 STOCK_UPDATE_NOT_ALLOWED
+  const stockEditRes = await request(app)
+    .patch(`/api/v1/admin/products/${mockProduct._id}`)
+    .set('Authorization', `Bearer ${adminToken}`)
+    .send({
+      variants: [
+        {
+          _id: variant1Id,
+          color: 'White',
+          size: 'M',
+          sku: 'RULE-WHT-M',
+          stock: 20, // Stock edit on existing variant forbidden
+        },
+        {
+          _id: variant2Id,
+          color: 'Blue',
+          size: 'L',
+          sku: 'RULE-BLU-L',
+        },
+      ],
+      version: 0,
+    })
+    .expect(400);
+
+  assert.equal(stockEditRes.body.code, 'STOCK_UPDATE_NOT_ALLOWED');
+
+  // 2. Removing variant with stock > 0 (variant1 has stock 15) -> 400 CANNOT_REMOVE_VARIANT_WITH_STOCK
+  const removeWithStockRes = await request(app)
+    .patch(`/api/v1/admin/products/${mockProduct._id}`)
+    .set('Authorization', `Bearer ${adminToken}`)
+    .send({
+      variants: [
+        {
+          _id: variant2Id, // omitting variant1 which has stock 15
+          color: 'Blue',
+          size: 'L',
+          sku: 'RULE-BLU-L',
+        },
+      ],
+      version: 0,
+    })
+    .expect(400);
+
+  assert.equal(removeWithStockRes.body.code, 'CANNOT_REMOVE_VARIANT_WITH_STOCK');
+
+  // 3. Removing variant with stock 0 is allowed, renaming SKU is allowed, and adding new variant with initial stock is allowed
+  let updatedVariants = null;
+  Product.findOneAndUpdate = async (filter, update) => {
+    updatedVariants = update.$set.variants;
+    return {
+      ...mockProduct,
+      variants: updatedVariants,
+      __v: 1,
+      populate: () => ({ ...mockProduct, variants: updatedVariants, __v: 1 }),
+    };
+  };
+
+  const validVariantUpdateRes = await request(app)
+    .patch(`/api/v1/admin/products/${mockProduct._id}`)
+    .set('Authorization', `Bearer ${adminToken}`)
+    .send({
+      variants: [
+        {
+          _id: variant1Id,
+          color: 'Pure White', // attribute updated
+          size: 'M',
+          sku: 'RULE-WHT-RENAMED-M', // SKU renamed
+        },
+        {
+          // New variant without _id
+          color: 'Green',
+          size: 'XL',
+          sku: 'RULE-GRN-XL',
+          stock: 30, // initial stock allowed for new variant
+        },
+      ],
+      version: 0,
+    })
+    .expect(200);
+
+  assert.equal(validVariantUpdateRes.body.success, true);
+  assert.equal(updatedVariants.length, 2);
+  // Variant 1 preserved its existing stock 15
+  assert.equal(updatedVariants[0].stock, 15);
+  assert.equal(updatedVariants[0].sku, 'RULE-WHT-RENAMED-M');
+  assert.equal(updatedVariants[0].color, 'Pure White');
+  // Variant 2 (stock 0) was successfully removed
+  // New variant was added with initial stock 30
+  assert.equal(updatedVariants[1].sku, 'RULE-GRN-XL');
+  assert.equal(updatedVariants[1].stock, 30);
+});
+
+test('PATCH /api/v1/admin/products/:id/variants/:variantId/stock atomic stock endpoint updates absolute stock or delta and never goes below 0', async () => {
+  User.findOne = async () => adminUser;
+
+  const variantId = '507f1f77bcf86cd799439001';
+  let variantStock = 25;
+
+  const mockProduct = {
+    _id: '507f1f77bcf86cd799439555',
+    title: 'Stock Test Shirt',
+    isDeleted: false,
+    variants: [
+      {
+        _id: variantId,
+        color: 'White',
+        size: 'M',
+        sku: 'STOCK-TEST-M',
+        get stock() {
+          return variantStock;
+        },
+        set stock(v) {
+          variantStock = v;
+        },
+      },
+    ],
+    __v: 0,
+  };
+
+  mockProduct.variants.id = function (id) {
+    return this.find((v) => v._id.toString() === id.toString());
+  };
+
+  Product.findOne = async (query) => {
+    if (query._id === mockProduct._id && query.isDeleted === false) {
+      return mockProduct;
+    }
+    return null;
+  };
+
+  Product.findOneAndUpdate = async (filter, update) => {
+    if (filter._id !== mockProduct._id) return null;
+    if (update.$set?.['variants.$.stock'] !== undefined) {
+      variantStock = update.$set['variants.$.stock'];
+      return mockProduct;
+    }
+    if (update.$inc?.['variants.$.stock'] !== undefined) {
+      const adjustment = update.$inc['variants.$.stock'];
+      if (filter.variants?.$elemMatch) {
+        if (variantStock < filter.variants.$elemMatch.stock.$gte) {
+          return null; // Atomic condition failed: insufficient stock
+        }
+      }
+      variantStock += adjustment;
+      return mockProduct;
+    }
+    return mockProduct;
+  };
+
+  // 1. Missing reason -> 400
+  const noReasonRes = await request(app)
+    .patch(`/api/v1/admin/products/${mockProduct._id}/variants/${variantId}/stock`)
+    .set('Authorization', `Bearer ${adminToken}`)
+    .send({ stock: 50 })
+    .expect(400);
+
+  assert.equal(noReasonRes.body.code, 'VALIDATION_ERROR');
+
+  // 2. Both stock and adjustment provided -> 400
+  const bothProvidedRes = await request(app)
+    .patch(`/api/v1/admin/products/${mockProduct._id}/variants/${variantId}/stock`)
+    .set('Authorization', `Bearer ${adminToken}`)
+    .send({ stock: 50, adjustment: 10, reason: 'Test' })
+    .expect(400);
+
+  assert.equal(bothProvidedRes.body.code, 'VALIDATION_ERROR');
+
+  // 3. Absolute stock update -> 200
+  const absoluteStockRes = await request(app)
+    .patch(`/api/v1/admin/products/${mockProduct._id}/variants/${variantId}/stock`)
+    .set('Authorization', `Bearer ${adminToken}`)
+    .send({ stock: 60, reason: 'Warehouse audit count' })
+    .expect(200);
+
+  assert.equal(absoluteStockRes.body.success, true);
+  assert.equal(variantStock, 60);
+
+  // 4. Positive delta adjustment -> 200
+  const posAdjustmentRes = await request(app)
+    .patch(`/api/v1/admin/products/${mockProduct._id}/variants/${variantId}/stock`)
+    .set('Authorization', `Bearer ${adminToken}`)
+    .send({ adjustment: 15, reason: 'Received shipment' })
+    .expect(200);
+
+  assert.equal(posAdjustmentRes.body.success, true);
+  assert.equal(variantStock, 75);
+
+  // 5. Negative delta adjustment -> 200
+  const negAdjustmentRes = await request(app)
+    .patch(`/api/v1/admin/products/${mockProduct._id}/variants/${variantId}/stock`)
+    .set('Authorization', `Bearer ${adminToken}`)
+    .send({ adjustment: -10, reason: 'Damaged items written off' })
+    .expect(200);
+
+  assert.equal(negAdjustmentRes.body.success, true);
+  assert.equal(variantStock, 65);
+
+  // 6. Excessive negative delta that would drop stock below 0 -> 400 INSUFFICIENT_STOCK
+  const excessiveNegRes = await request(app)
+    .patch(`/api/v1/admin/products/${mockProduct._id}/variants/${variantId}/stock`)
+    .set('Authorization', `Bearer ${adminToken}`)
+    .send({ adjustment: -100, reason: 'Incorrect huge reduction' })
+    .expect(400);
+
+  assert.equal(excessiveNegRes.body.code, 'INSUFFICIENT_STOCK');
+  assert.equal(variantStock, 65, 'Stock must not change when reduction is rejected');
+});
+
+test('SKU uniqueness is enforced across ALL products including soft-deleted ones', async () => {
+  User.findOne = async () => adminUser;
+  Category.findOne = async () => mockLeafCategory;
+  Category.countDocuments = async () => 0;
+
+  // Simulate soft-deleted product having SKU 'REUSED-SKU-001'
+  Product.findOne = async (query) => {
+    if (query?.['variants.sku']?.$in?.includes('REUSED-SKU-001')) {
+      return {
+        _id: 'soft-deleted-prod-id',
+        title: 'Old Soft Deleted Product',
+        isDeleted: true,
+        variants: [{ sku: 'REUSED-SKU-001' }],
+      };
+    }
+    return null;
+  };
+
+  const payload = {
+    ...validProductPayload,
+    variants: [
+      {
+        color: 'White',
+        size: 'M',
+        sku: 'REUSED-SKU-001',
+        stock: 10,
+      },
+    ],
+  };
+
+  const conflictRes = await request(app)
+    .post('/api/v1/admin/products')
+    .set('Authorization', `Bearer ${adminToken}`)
+    .send(payload)
+    .expect(409);
+
+  assert.equal(conflictRes.body.code, 'SKU_ALREADY_EXISTS');
+});
+
+test('Activation gate: activating product requires >= 1 image, >= 1 variant, and basePrice > 0', async () => {
+  User.findOne = async () => adminUser;
+
+  const incompleteProduct = {
+    _id: '507f1f77bcf86cd799439555',
+    title: 'Incomplete Shirt',
+    isActive: false,
+    isDeleted: false,
+    imageKeys: [],
+    variants: [],
+    basePrice: 0,
+    __v: 0,
+    save: async function () {
+      return this;
+    },
+  };
+
+  Product.findOne = async () => ({ ...incompleteProduct });
+
+  // 1. Toggling active on incomplete product -> 400 INCOMPLETE_PRODUCT_ACTIVATION
+  const toggleRes = await request(app)
+    .patch(`/api/v1/admin/products/${incompleteProduct._id}/active`)
+    .set('Authorization', `Bearer ${adminToken}`)
+    .send({ isActive: true })
+    .expect(400);
+
+  assert.equal(toggleRes.body.code, 'INCOMPLETE_PRODUCT_ACTIVATION');
+
+  // 2. Updating product to active without images -> 400
+  const patchActiveRes = await request(app)
+    .patch(`/api/v1/admin/products/${incompleteProduct._id}`)
+    .set('Authorization', `Bearer ${adminToken}`)
+    .send({ isActive: true, version: 0 })
+    .expect(400);
+
+  assert.equal(patchActiveRes.body.code, 'INCOMPLETE_PRODUCT_ACTIVATION');
+});
+
+test('PATCH /api/v1/admin/products/:id deletes S3 image variants of removed keys only if unreferenced across ALL products (including soft-deleted)', async () => {
+  User.findOne = async () => adminUser;
+
+  const key1 = 'products/prod-img-11111111-1111-1111-1111-111111111111-large.webp';
+  const key2 = 'products/prod-img-22222222-2222-2222-2222-222222222222-large.webp';
+  const key3 = 'products/prod-img-33333333-3333-3333-3333-333333333333-large.webp';
+
+  const existingProduct = {
+    _id: '507f1f77bcf86cd799439555',
+    title: 'Classic Linen Shirt',
+    slug: 'classic-linen-shirt',
+    category: leafCategoryId,
+    basePrice: 199900,
+    imageKeys: [key1, key2],
+    variants: [
+      {
+        _id: '507f1f77bcf86cd799439001',
+        color: 'White',
+        size: 'M',
+        sku: 'IMG-TEST-SKU-M',
+        stock: 10,
+      },
+    ],
+    isActive: true,
+    isDeleted: false,
+    __v: 0,
+  };
+
+  const deletedS3Keys = [];
+  const originalS3Send = s3Client.send;
+
+  s3Client.send = async (command) => {
+    if (command.constructor.name === 'DeleteObjectCommand') {
+      deletedS3Keys.push(command.input.Key);
+    }
+    return {};
+  };
+
+  Product.findOne = async (query) => {
+    if (query._id === existingProduct._id) return { ...existingProduct, variants: [...existingProduct.variants] };
+    return null;
+  };
+
+  // key2 is referenced by a soft-deleted product
+  Product.exists = async (query) => {
+    assert.equal(query.isDeleted, undefined, 'Product.exists must NOT filter on isDeleted: false');
+    if (query.imageKeys === key2) return true;
+    return false;
+  };
+
+  Product.findOneAndUpdate = async (filter, update) => {
+    return {
+      ...existingProduct,
+      imageKeys: update.$set.imageKeys,
+      __v: 1,
+      populate: () => ({ ...existingProduct, imageKeys: update.$set.imageKeys, __v: 1 }),
+    };
+  };
+
+  try {
+    const updateRes = await request(app)
+      .patch(`/api/v1/admin/products/${existingProduct._id}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        imageKeys: [key3],
+        version: 0,
+      })
+      .expect(200);
+
+    assert.equal(updateRes.body.success, true);
+
+    // key1 was deleted
+    assert.ok(deletedS3Keys.some((k) => k.includes('11111111-1111-1111-1111-111111111111')));
+    // key2 was NOT deleted because a soft-deleted product references it
+    assert.equal(deletedS3Keys.some((k) => k.includes('22222222-2222-2222-2222-222222222222')), false);
+  } finally {
+    s3Client.send = originalS3Send;
+  }
+});
+
+test('DELETE /api/v1/admin/products/:id soft-deletes product, keeps S3 images, sets isActive false', async () => {
+  User.findOne = async () => adminUser;
+
+  let productIsDeleted = false;
+  let productIsActive = true;
+
+  const mockProduct = {
+    _id: '507f1f77bcf86cd799439555',
+    title: 'Linen Kurta',
+    imageKeys: ['products/prod-img-11111111-1111-1111-1111-111111111111-large.webp'],
+    variants: [{ sku: 'KURTA-WHT-M', stock: 10 }],
+    get isDeleted() {
+      return productIsDeleted;
+    },
+    set isDeleted(val) {
+      productIsDeleted = val;
+    },
+    get isActive() {
+      return productIsActive;
+    },
+    set isActive(val) {
+      productIsActive = val;
+    },
+    __v: 1,
+    save: async function () {
+      return this;
+    },
+  };
+
+  Product.findOne = async (query) => {
+    if (query._id === mockProduct._id && query.isDeleted === false) {
+      return productIsDeleted ? null : mockProduct;
+    }
+    return null;
+  };
+
+  const deleteRes = await request(app)
+    .delete(`/api/v1/admin/products/${mockProduct._id}`)
+    .set('Authorization', `Bearer ${adminToken}`)
+    .expect(200);
+
+  assert.equal(deleteRes.body.success, true);
+  assert.equal(productIsDeleted, true);
+  assert.equal(productIsActive, false);
+});
+
+test('PATCH /api/v1/admin/products/:id/active toggles visibility when product is complete', async () => {
+  User.findOne = async () => adminUser;
+
+  const completeProduct = {
+    _id: '507f1f77bcf86cd799439555',
+    title: 'Complete Shirt',
+    isActive: true,
+    isDeleted: false,
+    imageKeys: ['products/prod-img-11111111-1111-1111-1111-111111111111-large.webp'],
+    variants: [{ color: 'White', size: 'M', sku: 'ACTIVE-M', stock: 10 }],
+    basePrice: 199900,
+    __v: 0,
+    save: async function () {
+      return this;
+    },
+  };
+
+  Product.findOne = async (query) => {
+    if (query._id === completeProduct._id && query.isDeleted === false) {
+      return completeProduct;
+    }
+    return null;
+  };
+
+  // 1. Toggle without body (true -> false)
+  const toggleRes1 = await request(app)
+    .patch(`/api/v1/admin/products/${completeProduct._id}/active`)
+    .set('Authorization', `Bearer ${adminToken}`)
+    .send({})
+    .expect(200);
+
+  assert.equal(toggleRes1.body.success, true);
+  assert.equal(toggleRes1.body.data.product.isActive, false);
+
+  // 2. Set explicit isActive: true
+  const explicitRes = await request(app)
+    .patch(`/api/v1/admin/products/${completeProduct._id}/active`)
+    .set('Authorization', `Bearer ${adminToken}`)
+    .send({ isActive: true })
+    .expect(200);
+
+  assert.equal(explicitRes.body.success, true);
+  assert.equal(explicitRes.body.data.product.isActive, true);
+});
+

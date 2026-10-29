@@ -50,6 +50,18 @@ export const DEFAULT_APPAREL_GST_RULE = {
   aboveThresholdPercent: 18,
 };
 
+// Public listing rules
+export const PRODUCT_NEW_THRESHOLD_DAYS = 30;
+export const PRODUCT_LOW_STOCK_THRESHOLD = 5;
+export const ALLOWED_PUBLIC_PRODUCT_SORTS = [
+  'newest',
+  'price_asc',
+  'price_desc',
+  'rating',
+  'popular',
+  'relevance',
+];
+
 export default {
   PRODUCT_GENDER,
   PRODUCT_FIT,
@@ -59,4 +71,8 @@ export default {
   HSN_CODE_REGEX,
   ALLOWED_GST_PERCENTS,
   DEFAULT_APPAREL_GST_RULE,
+  PRODUCT_NEW_THRESHOLD_DAYS,
+  PRODUCT_LOW_STOCK_THRESHOLD,
+  ALLOWED_PUBLIC_PRODUCT_SORTS,
 };
+

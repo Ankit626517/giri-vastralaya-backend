@@ -27,3 +27,75 @@ export const getProductByIdAdmin = async (request, response) => {
     data: { product },
   });
 };
+
+export const updateProduct = async (request, response) => {
+  const product = await productService.updateProduct(
+    request.params.id,
+    request.body,
+  );
+
+  response.status(200).json({
+    success: true,
+    message: 'Product updated successfully',
+    data: { product },
+  });
+};
+
+export const softDeleteProduct = async (request, response) => {
+  await productService.softDeleteProduct(request.params.id);
+
+  response.status(200).json({
+    success: true,
+    message: 'Product soft-deleted successfully',
+  });
+};
+
+export const toggleProductActive = async (request, response) => {
+  const product = await productService.toggleProductActive(
+    request.params.id,
+    request.body.isActive,
+  );
+
+  response.status(200).json({
+    success: true,
+    message: 'Product active status updated successfully',
+    data: { product },
+  });
+};
+
+export const updateVariantStock = async (request, response) => {
+  const result = await productService.updateVariantStock({
+    productId: request.params.id,
+    variantId: request.params.variantId,
+    stock: request.body.stock,
+    adjustment: request.body.adjustment,
+    reason: request.body.reason,
+  });
+
+  response.status(200).json({
+    success: true,
+    message: 'Variant stock updated successfully',
+    data: result,
+  });
+};
+
+export const listProductsPublic = async (request, response) => {
+  const result = await productService.listProductsPublic(request.query);
+
+  response.status(200).json({
+    success: true,
+    data: result,
+  });
+};
+
+export default {
+  createProduct,
+  listProductsAdmin,
+  getProductByIdAdmin,
+  updateProduct,
+  softDeleteProduct,
+  toggleProductActive,
+  updateVariantStock,
+  listProductsPublic,
+};
+

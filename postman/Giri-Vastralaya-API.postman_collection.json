@@ -47,6 +47,11 @@
       "type": "string"
     },
     {
+      "key": "variantId",
+      "value": "",
+      "type": "string"
+    },
+    {
       "key": "stagingKey",
       "value": "",
       "type": "string"
@@ -432,6 +437,81 @@
       ]
     },
     {
+      "name": "Products",
+      "description": "Public product browsing, filtering, search, and pagination endpoints",
+      "item": [
+        {
+          "name": "List Products (Public)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/products?page=1&limit=20&sort=newest&category={{categorySlug}}&gender=men&minPrice=50000&maxPrice=300000&inStock=true&size=M&color=White&q=shirt",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "products"],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1",
+                  "description": "Page number (1-based)"
+                },
+                {
+                  "key": "limit",
+                  "value": "20",
+                  "description": "Items per page (max 50)"
+                },
+                {
+                  "key": "sort",
+                  "value": "newest",
+                  "description": "Sort order: newest, price_asc, price_desc, rating, popular, relevance"
+                },
+                {
+                  "key": "category",
+                  "value": "{{categorySlug}}",
+                  "description": "Category slug (includes all active descendant categories)"
+                },
+                {
+                  "key": "gender",
+                  "value": "men",
+                  "description": "Target gender: men, women, unisex, boys, girls"
+                },
+                {
+                  "key": "minPrice",
+                  "value": "50000",
+                  "description": "Minimum effective price in paise"
+                },
+                {
+                  "key": "maxPrice",
+                  "value": "300000",
+                  "description": "Maximum effective price in paise"
+                },
+                {
+                  "key": "inStock",
+                  "value": "true",
+                  "description": "Filter in-stock variants only (applies to same variant)"
+                },
+                {
+                  "key": "size",
+                  "value": "M",
+                  "description": "Variant size (multiple allowed or comma separated)"
+                },
+                {
+                  "key": "color",
+                  "value": "White",
+                  "description": "Variant color (multiple allowed or comma separated)"
+                },
+                {
+                  "key": "q",
+                  "value": "shirt",
+                  "description": "Text search query (min 2 chars, max 80 chars, operators neutralized)"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
       "name": "Admin Categories",
       "description": "Admin category management endpoints requiring admin JWT",
       "auth": {
@@ -609,6 +689,80 @@
           "name": "Get Product by ID (Admin)",
           "request": {
             "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/admin/products/{{productId}}"
+          }
+        },
+        {
+          "name": "Update Product",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"version\": 0,\n  \"regenerateSlug\": false,\n  \"title\": \"Classic Linen Shirt - Premium\",\n  \"description\": \"Updated breathable pure linen shirt tailored for supreme comfort.\",\n  \"basePrice\": 219900,\n  \"discountPrice\": 169900,\n  \"tags\": [\"linen\", \"summer\", \"premium\"]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/admin/products/{{productId}}"
+          }
+        },
+        {
+          "name": "Update Variant Stock",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"stock\": 50,\n  \"reason\": \"Warehouse inventory audit count\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/admin/products/{{productId}}/variants/{{variantId}}/stock"
+          }
+        },
+        {
+          "name": "Toggle Product Active Status",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"isActive\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/v1/admin/products/{{productId}}/active"
+          }
+        },
+        {
+          "name": "Soft Delete Product",
+          "request": {
+            "method": "DELETE",
             "header": [],
             "url": "{{baseUrl}}/api/v1/admin/products/{{productId}}"
           }
