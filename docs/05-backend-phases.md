@@ -73,7 +73,7 @@ Frontend gets: login, signup, forgot password pages.
 
 **Goal:** Complete product system with search and filters.
 **Why now:** Cart and orders are built on products.
-**Tech:** Mongoose, S3 presigned uploads, `sharp`, MongoDB text index.
+**Tech:** Mongoose, multer, S3, `sharp`, MongoDB text index.
 
 Steps:
 1. Category model and CRUD (parent and child, slug, image)
@@ -81,7 +81,7 @@ Steps:
 3. Variants: color, size, SKU, stock, optional price override
 4. All amounts as integer paise (price, discount price, variant price)
 5. HSN code and GST percent fields on product
-6. Image upload flow: client asks for presigned URL, uploads to S3, tells backend the key, backend creates thumbnail, medium, large, and WebP versions with `sharp`, saves keys
+6. Direct multipart image upload flow: single-file upload via multer in memory, sharp generates WebP variants (thumb, medium, large for product; square thumb and medium for category; square avatar for users) directly to S3, records dimensions in `processed_images` as the single source of truth
 7. Admin APIs: create, update, soft delete, active toggle
 8. Public list API with filters (category, size, color, price range, gender, rating), sorting, pagination
 9. Text search and indexes
@@ -95,7 +95,7 @@ Steps:
 Rules:
 - Never hard delete a product
 - Slugs unique and URL friendly
-- Upload type (jpg, png, webp) and size (max 5 MB) are enforced when the presigned URL is created
+- Upload type (jpg, png, webp) and size (max 5 MB) are enforced via early Content-Length check, multer caps, and sharp magic byte inspection
 - Public APIs return only active, non-deleted products
 
 Done When: filter, sort, search, and pagination work together; images load through CloudFront.

@@ -1,4 +1,7 @@
 import Category from '../models/category-model.js';
+import ProcessedImage from '../models/processed-image-model.js';
+import { deleteObject } from './s3-service.js';
+import { attachProcessedImages, detachProcessedImages } from './image-processing-service.js';
 import { AppError } from '../utils/app-error.js';
 import { slugify } from '../utils/slugify.js';
 
@@ -133,6 +136,24 @@ export const createCategory = async ({
 
   const candidateSlug = await generateUniqueSlug(baseSlug);
 
+  if (imageKey) {
+    const imageRecord = await ProcessedImage.findOne({ key: imageKey }).lean();
+    if (!imageRecord) {
+      throw new AppError(
+        'Category image key not found in processed images',
+        400,
+        'IMAGE_NOT_FOUND',
+      );
+    }
+    if (imageRecord.profile && imageRecord.profile !== 'category') {
+      throw new AppError(
+        `Category image key belongs to the '${imageRecord.profile}' profile, not 'category'`,
+        400,
+        'INVALID_IMAGE_PROFILE',
+      );
+    }
+  }
+
   const category = new Category({
     name,
     slug: candidateSlug,
@@ -143,6 +164,13 @@ export const createCategory = async ({
   });
 
   const saved = await saveCategoryWithSlugRetry(category, baseSlug);
+  if (imageKey) {
+    await attachProcessedImages({
+      keys: [imageKey],
+      entityType: 'category',
+      entityId: saved._id,
+    }).catch(() => {});
+  }
   invalidateCategoryCache();
   return saved;
 };
@@ -218,7 +246,52 @@ export const updateCategory = async (id, updates) => {
   }
 
   if (updates.imageKey !== undefined) {
+    if (updates.imageKey !== null) {
+      const imageRecord = await ProcessedImage.findOne({ key: updates.imageKey }).lean();
+      if (!imageRecord) {
+        throw new AppError(
+          'Category image key not found in processed images',
+          400,
+          'IMAGE_NOT_FOUND',
+        );
+      }
+      if (imageRecord.profile && imageRecord.profile !== 'category') {
+        throw new AppError(
+          `Category image key belongs to the '${imageRecord.profile}' profile, not 'category'`,
+          400,
+          'INVALID_IMAGE_PROFILE',
+        );
+      }
+    }
+
+    const oldKey = category.imageKey;
     category.imageKey = updates.imageKey;
+
+    if (oldKey && oldKey !== updates.imageKey) {
+      await detachProcessedImages({
+        keys: [oldKey],
+        entityType: 'category',
+        entityId: category._id,
+      }).catch(() => {});
+
+      const refCount = await Category.countDocuments({
+        _id: { $ne: category._id },
+        imageKey: oldKey,
+      });
+      if (refCount === 0) {
+        const thumbKey = oldKey.replace(/-medium\.webp$/i, '-thumb.webp');
+        await deleteObject({ key: oldKey, isPrivate: false }).catch(() => {});
+        await deleteObject({ key: thumbKey, isPrivate: false }).catch(() => {});
+      }
+    }
+
+    if (updates.imageKey && updates.imageKey !== oldKey) {
+      await attachProcessedImages({
+        keys: [updates.imageKey],
+        entityType: 'category',
+        entityId: category._id,
+      }).catch(() => {});
+    }
   }
 
   if (updates.isActive !== undefined) {

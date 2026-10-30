@@ -42,7 +42,7 @@ These are built in Phase B-7, after the core store works.
 | Validation | Zod |
 | Database | MongoDB Atlas with Mongoose |
 | Auth | JWT access token + refresh token in httpOnly cookie, bcrypt |
-| Storage | AWS S3 + CloudFront, presigned URL uploads, `sharp` for resizing in backend |
+| Storage | AWS S3 + CloudFront, direct multipart uploads via multer in memory, `sharp` for resizing in backend |
 | Search | MongoDB text index first |
 | Payments | Razorpay (online) + COD |
 | Shipping | Manual status updates first, Shiprocket later |

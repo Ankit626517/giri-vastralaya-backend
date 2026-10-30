@@ -18,13 +18,14 @@ Each flow is the required order of events. Implementations must match.
 
 ## Image Upload Flow (Public Images)
 
-1. Client asks the backend for a presigned upload URL, sending file type and size
-2. Backend checks type (jpg, png, webp), size (max 5 MB), and the user's permission, then returns a short-lived URL and the object key
-3. Client uploads directly to S3
-4. Client tells the backend the key
-5. Backend verifies the object exists, creates thumbnail, medium, large, and WebP versions with `sharp`
-6. Backend saves the keys in the database
-7. Responses build CloudFront URLs from the keys
+1. Client sends a single image file via `multipart/form-data` to the upload endpoint (`/api/v1/admin/uploads/product-image`, `/api/v1/admin/uploads/category-image`, or `/api/v1/users/me/avatar`).
+2. Server enforces concurrency limit (max 2 active processing tasks across the server). If the limit is reached, the server rejects the request with HTTP 429 `PROCESSING_CONCURRENCY_LIMIT` and a `Retry-After: 2` header. Clients (admin panel, web app) must upload one image at a time and retry after the specified delay upon receiving a 429. An early Content-Length header check (<= 5 MB) rejects oversized uploads immediately before reading the stream.
+3. Multer buffers the single file in memory with strict caps (fileSize 5 MB, files 1, fieldSize 1024).
+4. Server uses `sharp` to verify image magic bytes (strictly allowing JPEG, PNG, WebP; rejecting GIF, TIFF, AVIF, HEIC), limits input pixels to 25M, extracts first frame for animated images, auto-orients and strips EXIF tags, and enforces dimension limits (products min 600px width, categories min 300x300, avatars min 128x128).
+5. Sharp generates WebP variants (e.g. large, medium, thumb) and uploads them directly to S3.
+6. Server records large/medium image dimensions in `processed_images` collection as the single source of truth (rollback deletes S3 variants if DB save fails).
+7. Server responds with the generated server-side keys, dimensions, and CloudFront preview URLs.
+8. Product and category create/update endpoints strictly reject any image keys that do not exist in `processed_images`.
 
 ## Private File Flow (Returns, Try-On, Invoices)
 

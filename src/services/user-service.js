@@ -1,5 +1,6 @@
 import Session from '../models/session-model.js';
 import User from '../models/user-model.js';
+import { processDirectImageUpload } from './image-processing-service.js';
 import { deleteObject } from './s3-service.js';
 import { AppError } from '../utils/app-error.js';
 import logger from '../utils/logger.js';
@@ -18,28 +19,6 @@ const toProfileUser = (user) => ({
 export const getProfile = (user) => toProfileUser(user);
 
 export const updateProfile = async (userId, updates) => {
-  if (updates.avatarKey !== undefined && updates.avatarKey !== null) {
-    const avatarPattern = new RegExp(
-      `^avatars\\/${userId}\\/[0-9a-f-]{36}\\.(jpg|jpeg|png|webp)$`,
-      'i',
-    );
-    if (!avatarPattern.test(updates.avatarKey)) {
-      throw new AppError(
-        `Avatar key must match avatars/${userId}/<uuid>.(jpg|jpeg|png|webp)`,
-        400,
-        'INVALID_AVATAR_KEY',
-      );
-    }
-  }
-
-  const existingUser = await User.findOne({ _id: userId, isDeleted: false, blocked: false });
-
-  if (!existingUser || existingUser.blocked) {
-    throw new AppError('Authentication is no longer valid', 401, 'AUTHENTICATION_INVALID');
-  }
-
-  const oldAvatarKey = existingUser.avatarKey;
-
   const user = await User.findOneAndUpdate(
     { _id: userId, isDeleted: false, blocked: false },
     { $set: updates },
@@ -50,7 +29,35 @@ export const updateProfile = async (userId, updates) => {
     throw new AppError('Authentication is no longer valid', 401, 'AUTHENTICATION_INVALID');
   }
 
-  if (updates.avatarKey !== undefined && oldAvatarKey && oldAvatarKey !== updates.avatarKey) {
+  return toProfileUser(user);
+};
+
+export const updateUserAvatar = async (userId, buffer, skipConcurrencyGate = false) => {
+  const existingUser = await User.findOne({ _id: userId, isDeleted: false, blocked: false });
+  if (!existingUser || existingUser.blocked) {
+    throw new AppError('Authentication is no longer valid', 401, 'AUTHENTICATION_INVALID');
+  }
+
+  const oldAvatarKey = existingUser.avatarKey;
+
+  const result = await processDirectImageUpload({
+    buffer,
+    profileName: 'avatar',
+    userId,
+    skipConcurrencyGate,
+  });
+
+  const updatedUser = await User.findOneAndUpdate(
+    { _id: userId, isDeleted: false, blocked: false },
+    { $set: { avatarKey: result.primaryKey } },
+    { returnDocument: 'after', runValidators: true },
+  );
+
+  if (!updatedUser || updatedUser.blocked) {
+    throw new AppError('Authentication is no longer valid', 401, 'AUTHENTICATION_INVALID');
+  }
+
+  if (oldAvatarKey && oldAvatarKey !== result.primaryKey) {
     try {
       await deleteObject({ key: oldAvatarKey, isPrivate: false });
     } catch (error) {
@@ -61,7 +68,44 @@ export const updateProfile = async (userId, updates) => {
     }
   }
 
-  return toProfileUser(user);
+  return {
+    user: toProfileUser(updatedUser),
+    avatarUrl: result.previewUrls.avatar,
+  };
+};
+
+export const deleteUserAvatar = async (userId) => {
+  const existingUser = await User.findOne({ _id: userId, isDeleted: false, blocked: false });
+  if (!existingUser || existingUser.blocked) {
+    throw new AppError('Authentication is no longer valid', 401, 'AUTHENTICATION_INVALID');
+  }
+
+  const oldAvatarKey = existingUser.avatarKey;
+
+  const updatedUser = await User.findOneAndUpdate(
+    { _id: userId, isDeleted: false, blocked: false },
+    { $set: { avatarKey: null } },
+    { returnDocument: 'after', runValidators: true },
+  );
+
+  if (!updatedUser || updatedUser.blocked) {
+    throw new AppError('Authentication is no longer valid', 401, 'AUTHENTICATION_INVALID');
+  }
+
+  if (oldAvatarKey) {
+    try {
+      await deleteObject({ key: oldAvatarKey, isPrivate: false });
+    } catch (error) {
+      logger.error({
+        code: 'AVATAR_CLEANUP_FAILED',
+        message: `Failed to delete old avatar ${oldAvatarKey}: ${error.message}`,
+      });
+    }
+  }
+
+  return {
+    user: toProfileUser(updatedUser),
+  };
 };
 
 export const changePassword = async ({ userId, currentPassword, newPassword }) => {

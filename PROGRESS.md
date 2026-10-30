@@ -6,10 +6,10 @@ No dates or deadlines here. Order and status only.
 ## Current Position
 
 - **Current phase:** B-2 (Catalog)
-- **Current chunk:** C2.6 (product detail by slug, related products, and home page data: Phase B-2 steps 10 to 12)
-- **Chunks done:** C0.1, C1.1, C1.2, C1.3, C1.4, C1.5, C1.6, C1.7, C1.8, C1.9, C2.1, C2.2, C2.3, C2.4, C2.5 (owner confirmed)
-- **Current step:** C2.6 completed; awaiting owner confirmation
-- **Last completed step:** C2.6
+- **Current chunk:** C2.3b (direct multipart image upload) - completed, awaiting owner confirmation
+- **Chunks done:** C0.1, C1.1, C1.2, C1.3, C1.4, C1.5, C1.6, C1.7, C1.8, C1.9, C2.1, C2.2, C2.3, C2.4, C2.5, C2.6, Stage 2 refactoring, Stage 3 lint & format, C2.3b direct multipart image upload
+- **Current step:** Chunk C2.3b completed (awaiting owner confirmation)
+- **Last completed step:** Chunk C2.3b direct multipart image upload
 - **Blocked on:** nothing
 
 ## Phase Status
@@ -52,6 +52,7 @@ Add a line whenever the owner makes or changes a decision.
 - Home page top-level category product counts calculated using a single MongoDB aggregation (`$group` on active, non-deleted products) mapped in-memory across the cached active category tree to keep category count queries cheap and non-blocking.
 - Public product detail, related products, and home page endpoints set `Cache-Control: public, max-age=120, stale-while-revalidate=60` and `Vary: Origin` so cached responses are safely below the 15-minute (900s) presigned S3 URL expiry window and isolated across origins when CORS is active.
 - `scripts/migrate-indexes.js` (`npm run migrate:indexes`) syncs indexes for both `Product` (`{ isActive: 1, isDeleted: 1, isFeatured: 1, featuredRank: 1, _id: 1 }`) and `ProcessedImage` (`{ key: 1 }` unique).
+- Chunk C2.3b direct multipart image upload: pinned `multer@2.4.0` (exact pin); concurrency gate (`MAX_CONCURRENT_PROCESSING = 2`) positioned strictly BEFORE Multer to prevent unthrottled memory buffering; on 429 `PROCESSING_CONCURRENCY_LIMIT`, returns `Retry-After: 2` header, requiring clients to upload one image at a time and retry after the delay; early `Content-Length` header check (<= 5 MB) rejects oversized uploads immediately with 413 `FILE_TOO_LARGE`; single-file in-memory buffer (`storage: memoryStorage()`, limits `fileSize: 5MB`, `files: 1`, `fields: 5`, `fieldSize: 10KB`, `fieldNameSize: 50`); rejects non-multipart with 415 `UNSUPPORTED_MEDIA_TYPE`, empty files with 400 `EMPTY_FILE`, missing files with 400 `NO_FILE_UPLOADED`, unexpected fields with 400 `UNEXPECTED_FILE`; explicit magic-byte and format rejection of GIF, TIFF, AVIF, HEIC, and SVG with 400 `UNSUPPORTED_IMAGE_FORMAT`; extracts first frame only (`pages: 1, page: 0`) for animated images; auto-orients and strips EXIF; client's original filename is never logged or used in S3 keys (server UUID keys only); `processed_images` tracks `profile` ('product', 'category', 'avatar'), `uploadedBy`, `baseKey`, `variants`, `width`, `height`, `format`, `isAttached`, `attachedTo` (array of `{ entityType, entityId }`), and `attachedAt` as the single source of truth; product saves require `product` profile keys and category saves require `category` profile keys; attach and detach update `isAttached` and reference arrays; image cleanup deletes S3 files only when reference count drops to 0 across all products; avatar upload converted to one-step authenticated `PUT /api/v1/users/me/avatar` (square crop 256x256 WebP, replaces old avatar in S3, updates `user.avatarKey`) and `DELETE /api/v1/users/me/avatar` (clears `user.avatarKey`, deletes S3 file); `PATCH /api/v1/users/me` strictly rejects `avatarKey`; separate rate limiters for admin uploads (`adminUploadRateLimitMiddleware`, keyed by `req.user?.id || req.ip`, 50 req/15min) and user avatars (`avatarUploadRateLimitMiddleware`, keyed by `req.user?.id || req.ip`, 10 req/15min); category upload returns preview URLs and 2 square variants (medium 480x480, thumb 240x240).
 
 ## Step Log
 
@@ -83,6 +84,8 @@ Format: `Phase / Step number: short result. Tested how. Notes.`
 
 - B-2 / Stage 3 Part B Prettier Formatting Pass: scoped `.prettierignore` to exclude `*.md`, `AUDIT-REPORT.md`, `docs/**`, and non-code assets; scoped npm scripts to `src`, `scripts`, `tests`, `eslint.config.js`, and `package.json`; executed formatting pass across codebase (53 files formatted); verified 100% LF line endings (0 CRLF occurrences); `npm run format:check` passes with zero issues; `npm run lint` passes with 0 errors/warnings; full test suite (129 tests) passes 3 consecutive times (13.08s, 15.30s, 13.80s). Ready for blame-ignored formatting commit.
 
+- B-2 / C2.3b Direct multipart image upload: pinned `multer@2.4.0` (exact pin); built single-file memory upload middleware (`src/middlewares/upload-middleware.js`) with early `Content-Length` rejection (<= 5 MB), concurrency gate BEFORE multer, `Retry-After: 2` header on 429 concurrency limit, and comprehensive error mapping (413, 400, 415); implemented direct multipart endpoints `POST /api/v1/admin/uploads/product-image`, `POST /api/v1/admin/uploads/category-image`, `PUT /api/v1/users/me/avatar`, and `DELETE /api/v1/users/me/avatar`; removed obsolete presigned endpoints and dead code (`src/routes/upload-routes.js`, `src/validators/upload-schema.js`); removed `avatarKey` from `PATCH /users/me` schema; updated `ProcessedImage` model with complete tracking (`profile`, `uploadedBy`, `baseKey`, `variants`, `width`, `height`, `format`, `isAttached`, `attachedTo`, `attachedAt`); enforced `processed_images` as the single source of truth across product and category services (verifying profile type and rejecting unrecorded keys with 400 `IMAGE_NOT_FOUND` / 400 `INVALID_IMAGE_PROFILE`); implemented attach/detach tracking and shared image reference check on deletion; added rollback cleaning up S3 variants if saving `ProcessedImage` record fails; updated documentation in `docs/01`, `02`, `04`, `05`, `06` and Postman collection with form-data file requests; verified `npm run lint` and `npm run format:check` pass cleanly; ran safe scripts and `npm run migrate:indexes`; automated test suite expanded to 151 tests with comprehensive coverage of concurrency, gates, mime types, dimensions, auth, EXIF stripping, and reference tracking.
+
 ## Before production (Phase B-8) Checklist
 
 - [ ] (a) Two-layer login limiter: implement a looser per-IP rate limit plus a stricter per-(IP + normalized email) rate limit, ensuring distributed attempts against a single account are throttled while preventing a shared office/NAT IP from blocking all users across different emails, and ensuring one IP spraying many emails is still capped.
@@ -94,9 +97,10 @@ Format: `Phase / Step number: short result. Tested how. Notes.`
 
 (empty)
 
-## Open Questions For The Owner
+## Open Questions / Phase Notes For The Owner
 
-(empty)
+- **Multer Dependency & Vulnerability Tracking (GHSA-q7qp-rjg7-q26m):** Multer is pinned at `2.4.0`. Running `npm audit` flags `GHSA-q7qp-rjg7-q26m` (vulnerability in pending asynchronous `fileFilter` after request teardown). Our codebase does not use `fileFilter` at all (zero occurrences across `src/`). Multer 2.5.0 fixes this issue and was published on 22 October 2026. Under the project's 14-day stability rule, the upgrade to `multer@2.5.0` (or newer) must be performed on or after 5 November 2026, accompanied by a rerun of `npm audit`.
+- **Seed Script Requirement (Phase B-2 / C2.7):** The catalog seed script to be built in C2.7 must create real `processed_images` records through the image processing service (`src/services/image-processing-service.js`), ensuring all seed product and category image keys exist in `processed_images` with their associated variants and profile mappings.
 
 ## Owner Actions Needed
 

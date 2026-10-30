@@ -2,14 +2,20 @@ import { Router } from 'express';
 
 import {
   changeCurrentUserPassword,
+  deleteCurrentUserAvatar,
   deleteOtherUserSessions,
   deleteUserSession,
   getCurrentUserProfile,
   getUserSessions,
+  updateCurrentUserAvatar,
   updateCurrentUserProfile,
 } from '../controllers/user-controller.js';
 import { protect } from '../middlewares/auth-middleware.js';
-import { authRateLimitMiddleware } from '../middlewares/security-middleware.js';
+import {
+  authRateLimitMiddleware,
+  avatarUploadRateLimitMiddleware,
+} from '../middlewares/security-middleware.js';
+import { createUploadMiddleware } from '../middlewares/upload-middleware.js';
 import { validate } from '../middlewares/validation-middleware.js';
 import { asyncHandler } from '../utils/async-handler.js';
 import {
@@ -27,6 +33,19 @@ router.patch(
   protect,
   validate(profileUpdateRequestSchema),
   asyncHandler(updateCurrentUserProfile),
+);
+router.put(
+  '/me/avatar',
+  protect,
+  avatarUploadRateLimitMiddleware,
+  createUploadMiddleware('avatar'),
+  asyncHandler(updateCurrentUserAvatar),
+);
+router.delete(
+  '/me/avatar',
+  protect,
+  validate(emptyUserRequestSchema),
+  asyncHandler(deleteCurrentUserAvatar),
 );
 router.patch(
   '/me/password',

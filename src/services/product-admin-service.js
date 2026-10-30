@@ -9,6 +9,7 @@ import {
 } from './product-shared-helper.js';
 import { cleanRemovedProductImages, resolveProductImageDetails } from './product-image-service.js';
 import { applyProductVariantStockUpdate } from './product-stock-service.js';
+import { attachProcessedImages } from './image-processing-service.js';
 
 export const validateProductActivationRequirements = ({ imageKeys, variants, basePrice }) => {
   if (!imageKeys || !Array.isArray(imageKeys) || imageKeys.length === 0) {
@@ -104,7 +105,16 @@ export const createProduct = async (productData) => {
     maxEffectivePrice,
   });
 
-  return saveProductWithSlugRetry(product, baseSlug);
+  const savedProduct = await saveProductWithSlugRetry(product, baseSlug);
+  if (productData.imageKeys && productData.imageKeys.length > 0) {
+    await attachProcessedImages({
+      keys: productData.imageKeys,
+      entityType: 'product',
+      entityId: savedProduct._id,
+    }).catch(() => {});
+  }
+
+  return savedProduct;
 };
 
 export const getProductByIdAdmin = async (id) => {
@@ -325,6 +335,14 @@ export const updateProduct = async (id, updateData) => {
 
   if (typeof updatedProduct.populate === 'function') {
     await updatedProduct.populate('category', 'name slug');
+  }
+
+  if (updateData.imageKeys && updateData.imageKeys.length > 0) {
+    await attachProcessedImages({
+      keys: updateData.imageKeys,
+      entityType: 'product',
+      entityId: updatedProduct._id,
+    }).catch(() => {});
   }
 
   return updatedProduct;

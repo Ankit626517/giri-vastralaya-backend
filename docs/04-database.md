@@ -37,6 +37,7 @@ MongoDB with Mongoose. All collections have created and updated timestamps. Core
 | tickets | Support queries | user or email, subject, message, status |
 | newsletter | Subscribers | email, subscribed flag |
 | tryon_jobs | Virtual try-on (Phase B-7) | user, product, status, input photo key (private), result key (private), expiry |
+| processed_images | Verified uploaded image metadata | key (unique), width, height, format ('webp'). Single source of truth for valid product and category image keys |
 
 ## Important Design Choices
 
@@ -58,6 +59,7 @@ MongoDB with Mongoose. All collections have created and updated timestamps. Core
 - reviews: product plus created time, user plus product unique per order
 - inventory_logs: SKU plus created time
 - audit_logs: entity plus created time
+- processed_images: key unique
 
 ## Seed Data
 

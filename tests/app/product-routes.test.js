@@ -54,14 +54,25 @@ const originalProductCountDocuments = Product.countDocuments;
 const originalProductSave = Product.prototype.save;
 const originalProductFindOneAndUpdate = Product.findOneAndUpdate;
 const originalProcessedImageFind = ProcessedImage.find;
+const originalProcessedImageUpdateMany = ProcessedImage.updateMany;
 
 Product.prototype.save = async function () {
   return this;
 };
 
-ProcessedImage.find = () => ({
-  lean: async () => [],
+ProcessedImage.find = (query) => ({
+  lean: async () =>
+    query?.key?.$in
+      ? query.key.$in.map((k) => ({
+          key: k,
+          profile: 'product',
+          width: 1200,
+          height: 1600,
+          format: 'webp',
+        }))
+      : [],
 });
+ProcessedImage.updateMany = async () => ({ modifiedCount: 1 });
 
 test.after(() => {
   User.findOne = originalUserFindOne;
@@ -73,6 +84,7 @@ test.after(() => {
   Product.prototype.save = originalProductSave;
   Product.findOneAndUpdate = originalProductFindOneAndUpdate;
   ProcessedImage.find = originalProcessedImageFind;
+  ProcessedImage.updateMany = originalProcessedImageUpdateMany;
 });
 
 const leafCategoryId = '507f1f77bcf86cd799439001';

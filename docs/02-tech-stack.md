@@ -15,7 +15,7 @@ Only the technologies below are approved. Adding anything else needs the owner's
 | morgan + winston | Logging | Request logs and error logs for debugging | B-1 |
 | AWS S3 | File storage | Cheap and scalable for images and private files | B-1 onward |
 | CloudFront | CDN | Fast global image delivery; keeps the bucket private | B-1 |
-| multer (only if server-side upload is needed) | Multipart handling | Fallback; default is presigned URL upload | B-2 |
+| multer | Multipart handling in memory | Direct image upload flow with early Content-Length and concurrency gates | B-2 |
 | sharp | Image processing | Creates thumbnail, medium, large, and WebP versions after upload | B-2 |
 | Razorpay | Payment gateway | UPI, cards, netbanking in India; test mode available | B-4 |
 | PDFKit (or similar) | PDF generation | GST invoice | B-4 |

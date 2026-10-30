@@ -1,63 +1,49 @@
-import {
-  createPresignedUploadUrl,
-  generateAvatarKey,
-  generateProductStagingKey,
-} from '../services/s3-service.js';
-import { processStagedProductImage } from '../services/image-processing-service.js';
+import { processDirectImageUpload } from '../services/image-processing-service.js';
 
-export const requestAvatarUploadUrl = async (request, response) => {
-  const { fileType, fileSize } = request.body;
-  const key = generateAvatarKey(request.user.id, fileType);
-
-  const uploadData = await createPresignedUploadUrl({
-    key,
-    contentType: fileType,
-    contentLength: fileSize,
-    isPrivate: false,
-  });
-
-  response.status(200).json({
-    success: true,
-    message: 'Presigned avatar upload URL generated successfully',
-    data: uploadData,
-  });
-};
-
-export const requestProductImageUploadUrl = async (request, response) => {
-  const { fileType, fileSize } = request.body;
-  const key = generateProductStagingKey(request.user.id, fileType);
-
-  const uploadData = await createPresignedUploadUrl({
-    key,
-    contentType: fileType,
-    contentLength: fileSize,
-    isPrivate: false,
-  });
-
-  response.status(200).json({
-    success: true,
-    message: 'Presigned product image upload URL generated successfully',
-    data: uploadData,
-  });
-};
-
-export const processProductImage = async (request, response) => {
-  const { stagingKey } = request.body;
-
-  const result = await processStagedProductImage({
-    stagingKey,
-    adminId: request.user.id,
+export const uploadProductImage = async (request, response) => {
+  const result = await processDirectImageUpload({
+    buffer: request.file.buffer,
+    profileName: 'product',
+    userId: request.user?.id,
+    skipConcurrencyGate: Boolean(request.concurrencyGateAcquired),
   });
 
   response.status(200).json({
     success: true,
     message: 'Product image processed successfully',
-    data: result,
+    data: {
+      key: result.primaryKey,
+      baseKey: result.baseKey,
+      keys: result.keys,
+      previewUrls: result.previewUrls,
+      dimensions: result.dimensions,
+      warning: result.warning,
+    },
+  });
+};
+
+export const uploadCategoryImage = async (request, response) => {
+  const result = await processDirectImageUpload({
+    buffer: request.file.buffer,
+    profileName: 'category',
+    userId: request.user?.id,
+    skipConcurrencyGate: Boolean(request.concurrencyGateAcquired),
+  });
+
+  response.status(200).json({
+    success: true,
+    message: 'Category image processed successfully',
+    data: {
+      key: result.primaryKey,
+      baseKey: result.baseKey,
+      keys: result.keys,
+      previewUrls: result.previewUrls,
+      dimensions: result.dimensions,
+    },
   });
 };
 
 export default {
-  requestAvatarUploadUrl,
-  requestProductImageUploadUrl,
-  processProductImage,
+  uploadProductImage,
+  uploadCategoryImage,
 };

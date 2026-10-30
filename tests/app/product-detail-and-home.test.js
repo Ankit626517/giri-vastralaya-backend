@@ -600,12 +600,12 @@ test('Product validation caps imageKeys at MAX_PRODUCT_IMAGES (8) and enforces i
   assert.match(oversizedWidthResult.error.issues[0].message, /cannot exceed 1280/i);
 });
 
-test('resolveProductImageDetails reads server-side dimensions from ProcessedImage and removes details of removed keys', async () => {
+test('resolveProductImageDetails reads server-side dimensions from ProcessedImage and rejects missing keys', async () => {
   const originalProcessedFind = ProcessedImage.find;
   try {
     const key1 = 'products/prod-img-11111111-1111-1111-1111-111111111111-large.webp';
     const key2 = 'products/prod-img-22222222-2222-2222-2222-222222222222-large.webp';
-    const removedKey = 'products/prod-img-33333333-3333-3333-3333-333333333333-large.webp';
+    const missingKey = 'products/prod-img-33333333-3333-3333-3333-333333333333-large.webp';
 
     // Mock ProcessedImage.find
     ProcessedImage.find = ({ key }) => ({
@@ -615,31 +615,24 @@ test('resolveProductImageDetails reads server-side dimensions from ProcessedImag
         if (keys.includes(key1)) {
           records.push({ key: key1, width: 1200, height: 1600 });
         }
+        if (keys.includes(key2)) {
+          records.push({ key: key2, width: 800, height: 1067 });
+        }
         return records;
       },
     });
 
-    // Case A: key1 found in DB -> uses DB dimensions (1200x1600)
-    // Case B: key2 has client-provided dimensions (800x1067)
-    // Case C: removedKey was in old details -> should be completely dropped because not in imageKeys
-    const details = await resolveProductImageDetails(
-      [key1, key2], // new imageKeys (removedKey is not here)
-      [
-        { key: key1, width: 999, height: 999 }, // client attempts to spoof key1
-        { key: key2, width: 800, height: 1067 },
-        { key: removedKey, width: 600, height: 800 },
-      ],
-    );
+    // Success: all keys found in ProcessedImage
+    const details = await resolveProductImageDetails([key1, key2]);
 
     assert.equal(details.length, 2);
-    // key1 strictly preferred server DB record over client spoofed dimensions
     assert.deepEqual(details[0], { key: key1, width: 1200, height: 1600 });
-    // key2 used validated client fallback
     assert.deepEqual(details[1], { key: key2, width: 800, height: 1067 });
-    // removedKey is not in the output
-    assert.equal(
-      details.some((d) => d.key === removedKey),
-      false,
+
+    // Failure: missingKey not in ProcessedImage throws 400 IMAGE_NOT_FOUND
+    await assert.rejects(
+      async () => resolveProductImageDetails([key1, missingKey]),
+      (err) => err.statusCode === 400 && err.code === 'IMAGE_NOT_FOUND',
     );
   } finally {
     ProcessedImage.find = originalProcessedFind;

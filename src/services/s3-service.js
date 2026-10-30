@@ -194,6 +194,8 @@ export const deleteObject = async ({ key, isPrivate = false, client = s3Client }
   return { success: true, key };
 };
 
+export const uploadObject = putObject;
+
 export default {
   createPresignedUploadUrl,
   createPresignedReadUrl,
@@ -205,4 +207,5 @@ export default {
   getPublicUrl,
   headObject,
   putObject,
+  uploadObject,
 };

@@ -52,11 +52,6 @@
       "type": "string"
     },
     {
-      "key": "stagingKey",
-      "value": "",
-      "type": "string"
-    },
-    {
       "key": "productSlug",
       "value": "pure-linen-mandarin-shirt",
       "type": "string"
@@ -309,7 +304,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"Example User\",\n  \"phone\": \"9876543210\",\n  \"avatarKey\": \"avatars/example-user.webp\",\n  \"bodyMeasurements\": {\n    \"height\": 175,\n    \"weight\": 70,\n    \"bodyType\": \"rectangle\",\n    \"fitPreference\": \"regular\"\n  }\n}",
+              "raw": "{\n  \"name\": \"Example User\",\n  \"phone\": \"9876543210\",\n  \"bodyMeasurements\": {\n    \"height\": 175,\n    \"weight\": 70,\n    \"bodyType\": \"rectangle\",\n    \"fitPreference\": \"regular\"\n  }\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -317,6 +312,32 @@
               }
             },
             "url": "{{baseUrl}}/api/v1/users/me"
+          }
+        },
+        {
+          "name": "Upload My Avatar",
+          "request": {
+            "method": "PUT",
+            "header": [],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "avatar",
+                  "type": "file",
+                  "description": "Avatar image file (JPG, PNG, WebP up to 5 MB)"
+                }
+              ]
+            },
+            "url": "{{baseUrl}}/api/v1/users/me/avatar"
+          }
+        },
+        {
+          "name": "Delete My Avatar",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/users/me/avatar"
           }
         },
         {
@@ -378,43 +399,6 @@
             "method": "DELETE",
             "header": [],
             "url": "{{baseUrl}}/api/v1/users/me/sessions/{{sessionId}}"
-          }
-        }
-      ]
-    },
-    {
-      "name": "Uploads",
-      "auth": {
-        "type": "bearer",
-        "bearer": [
-          {
-            "key": "token",
-            "value": "{{accessToken}}",
-            "type": "string"
-          }
-        ]
-      },
-      "item": [
-        {
-          "name": "Request Avatar Upload URL",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"fileType\": \"image/png\",\n  \"fileSize\": 102400\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            },
-            "url": "{{baseUrl}}/api/v1/uploads/avatar"
           }
         }
       ]
@@ -806,7 +790,7 @@
     },
     {
       "name": "Admin Uploads",
-      "description": "Admin product image uploads and Sharp processing endpoints",
+      "description": "Admin direct multipart image uploads (product and category)",
       "auth": {
         "type": "bearer",
         "bearer": [
@@ -819,47 +803,39 @@
       },
       "item": [
         {
-          "name": "Request Product Image Upload URL",
+          "name": "Upload Product Image",
           "request": {
             "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
+            "header": [],
             "body": {
-              "mode": "raw",
-              "raw": "{\n  \"fileType\": \"image/jpeg\",\n  \"fileSize\": 2097152\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "image",
+                  "type": "file",
+                  "description": "Product image file (JPG, PNG, or WebP, min 600px width, max 5 MB)"
                 }
-              }
+              ]
             },
             "url": "{{baseUrl}}/api/v1/admin/uploads/product-image"
           }
         },
         {
-          "name": "Process Staged Product Image",
+          "name": "Upload Category Image",
           "request": {
             "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
+            "header": [],
             "body": {
-              "mode": "raw",
-              "raw": "{\n  \"stagingKey\": \"{{stagingKey}}\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "image",
+                  "type": "file",
+                  "description": "Category image file (JPG, PNG, or WebP, min 300x300, max 5 MB)"
                 }
-              }
+              ]
             },
-            "url": "{{baseUrl}}/api/v1/admin/uploads/process-product-image"
+            "url": "{{baseUrl}}/api/v1/admin/uploads/category-image"
           }
         }
       ]

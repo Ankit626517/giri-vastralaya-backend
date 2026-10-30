@@ -79,6 +79,38 @@ export const uploadRateLimitMiddleware = rateLimit({
   },
 });
 
+export const adminUploadRateLimitMiddleware = rateLimit({
+  legacyHeaders: false,
+  limit: getPositiveInteger('ADMIN_UPLOAD_RATE_LIMIT_MAX_REQUESTS', 50),
+  standardHeaders: 'draft-8',
+  validate: { default: true, keyGeneratorIpFallback: false },
+  windowMs: getPositiveInteger('ADMIN_UPLOAD_RATE_LIMIT_WINDOW_MS', 15 * 60 * 1000),
+  keyGenerator: (request) => request.user?.id || request.ip,
+  handler: (_request, _response, next) => {
+    next(
+      new AppError('Too many upload requests, please try again later', 429, 'UPLOAD_RATE_LIMITED'),
+    );
+  },
+});
+
+export const avatarUploadRateLimitMiddleware = rateLimit({
+  legacyHeaders: false,
+  limit: getPositiveInteger('AVATAR_UPLOAD_RATE_LIMIT_MAX_REQUESTS', 10),
+  standardHeaders: 'draft-8',
+  validate: { default: true, keyGeneratorIpFallback: false },
+  windowMs: getPositiveInteger('AVATAR_UPLOAD_RATE_LIMIT_WINDOW_MS', 15 * 60 * 1000),
+  keyGenerator: (request) => request.user?.id || request.ip,
+  handler: (_request, _response, next) => {
+    next(
+      new AppError(
+        'Too many avatar upload attempts, please try again later',
+        429,
+        'UPLOAD_RATE_LIMITED',
+      ),
+    );
+  },
+});
+
 export const imageProcessingRateLimitMiddleware = rateLimit({
   legacyHeaders: false,
   limit: getPositiveInteger('IMAGE_PROCESSING_RATE_LIMIT_MAX_REQUESTS', 10),

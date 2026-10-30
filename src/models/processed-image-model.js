@@ -8,11 +8,33 @@ const processedImageSchema = new mongoose.Schema(
       unique: true,
       trim: true,
     },
+    baseKey: {
+      type: String,
+      trim: true,
+      default: null,
+    },
+    profile: {
+      type: String,
+      required: true,
+      enum: ['product', 'category', 'avatar'],
+      trim: true,
+      index: true,
+    },
+    uploadedBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+      default: null,
+    },
+    variants: {
+      type: Map,
+      of: String,
+      default: () => new Map(),
+    },
     width: {
       type: Number,
       required: true,
       min: 1,
-      max: 1280, // Large image max width is 1280 per Sharp pipeline
+      max: 5000,
     },
     height: {
       type: Number,
@@ -24,6 +46,28 @@ const processedImageSchema = new mongoose.Schema(
       type: String,
       default: 'webp',
       trim: true,
+    },
+    isAttached: {
+      type: Boolean,
+      default: false,
+      index: true,
+    },
+    attachedTo: [
+      {
+        entityType: {
+          type: String,
+          enum: ['product', 'category', 'user'],
+          required: true,
+        },
+        entityId: {
+          type: mongoose.Schema.Types.ObjectId,
+          required: true,
+        },
+      },
+    ],
+    attachedAt: {
+      type: Date,
+      default: null,
     },
   },
   {

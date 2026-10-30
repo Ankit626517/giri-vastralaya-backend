@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import request from 'supertest';
+import sharp from 'sharp';
 
 process.env.ADMIN_URL = 'http://admin.example.test';
 process.env.AUTH_RATE_LIMIT_MAX_REQUESTS = '100';
@@ -160,54 +161,9 @@ test('getPublicUrl builds CloudFront URL when configured and falls back to presi
   delete process.env.CLOUDFRONT_DOMAIN;
 });
 
-test('POST /api/v1/uploads/avatar requires authentication', async () => {
-  await request(app)
-    .post('/api/v1/uploads/avatar')
-    .send({ fileType: 'image/png', fileSize: 50000 })
-    .expect(401);
-});
-
-test('POST /api/v1/uploads/avatar validates payload and generates presigned URL', async () => {
-  const testUser = {
-    _id: 'user-upload-123',
-    id: 'user-upload-123',
-    role: 'user',
-    blocked: false,
-    isDeleted: false,
-  };
-
-  User.findOne = async () => testUser;
-  const accessToken = createAccessToken(testUser);
-
-  // Validation failure: unsupported file type
-  const badTypeResponse = await request(app)
-    .post('/api/v1/uploads/avatar')
-    .set('Authorization', `Bearer ${accessToken}`)
-    .send({ fileType: 'image/gif', fileSize: 50000 })
-    .expect(400);
-
-  assert.equal(badTypeResponse.body.code, 'VALIDATION_ERROR');
-
-  // Validation failure: file size too large (> 5 MB)
-  const tooLargeResponse = await request(app)
-    .post('/api/v1/uploads/avatar')
-    .set('Authorization', `Bearer ${accessToken}`)
-    .send({ fileType: 'image/jpeg', fileSize: 10 * 1024 * 1024 })
-    .expect(400);
-
-  assert.equal(tooLargeResponse.body.code, 'VALIDATION_ERROR');
-
-  // Success case
-  const successResponse = await request(app)
-    .post('/api/v1/uploads/avatar')
-    .set('Authorization', `Bearer ${accessToken}`)
-    .send({ fileType: 'image/webp', fileSize: 150000 })
-    .expect(200);
-
-  assert.equal(successResponse.body.success, true);
-  assert.equal(typeof successResponse.body.data.uploadUrl, 'string');
-  assert.match(successResponse.body.data.key, /^avatars\/user-upload-123\/[0-9a-f-]{36}\.webp$/);
-  assert.equal(successResponse.body.data.expiresIn, 900);
+test('PUT and DELETE /api/v1/users/me/avatar require authentication', async () => {
+  await request(app).put('/api/v1/users/me/avatar').expect(401);
+  await request(app).delete('/api/v1/users/me/avatar').expect(401);
 });
 
 test('admin seed script is idempotent and creates or promotes admin safely', async () => {
@@ -272,7 +228,7 @@ test('admin seed script is idempotent and creates or promotes admin safely', asy
   assert.equal(savedAdmin, true);
 });
 
-test('PATCH /api/v1/users/me enforces avatar ownership and deletes old avatar on replace or removal', async () => {
+test('PATCH /api/v1/users/me rejects avatarKey (moved to dedicated avatar endpoints)', async () => {
   const currentUserId = 'user-avatar-owner-1';
   const testUser = {
     _id: currentUserId,
@@ -280,71 +236,101 @@ test('PATCH /api/v1/users/me enforces avatar ownership and deletes old avatar on
     role: 'user',
     blocked: false,
     isDeleted: false,
-    avatarKey: `avatars/${currentUserId}/11111111-1111-1111-1111-111111111111.png`,
   };
 
   User.findOne = async () => testUser;
+  const accessToken = createAccessToken(testUser);
+
+  const response = await request(app)
+    .patch('/api/v1/users/me')
+    .set('Authorization', `Bearer ${accessToken}`)
+    .send({ avatarKey: 'avatars/user-avatar-owner-1/some-key.webp' })
+    .expect(400);
+
+  assert.equal(response.body.code, 'VALIDATION_ERROR');
+});
+
+test('PUT and DELETE /api/v1/users/me/avatar updates avatar, deletes old S3 avatar, and clears avatar', async () => {
+  const currentUserId = 'user-avatar-owner-2';
+  const testUser = {
+    _id: currentUserId,
+    id: currentUserId,
+    role: 'user',
+    blocked: false,
+    isDeleted: false,
+    avatarKey: `avatars/${currentUserId}/11111111-1111-1111-1111-111111111111.webp`,
+    save: async function () {
+      return this;
+    },
+  };
+
+  User.findOne = async () => testUser;
+  User.findById = async () => testUser;
   User.findOneAndUpdate = async (_filter, update) => {
     Object.assign(testUser, update.$set);
     return testUser;
   };
 
   const accessToken = createAccessToken(testUser);
-
-  // 1. Rejects avatar key belonging to another user
-  const otherUserKeyResponse = await request(app)
-    .patch('/api/v1/users/me')
-    .set('Authorization', `Bearer ${accessToken}`)
-    .send({ avatarKey: 'avatars/other-user-999/22222222-2222-2222-2222-222222222222.png' })
-    .expect(400);
-
-  assert.equal(otherUserKeyResponse.body.code, 'INVALID_AVATAR_KEY');
-
-  // 2. Rejects avatar key with non-allowed extension or invalid format
-  const badExtensionResponse = await request(app)
-    .patch('/api/v1/users/me')
-    .set('Authorization', `Bearer ${accessToken}`)
-    .send({ avatarKey: `avatars/${currentUserId}/22222222-2222-2222-2222-222222222222.gif` })
-    .expect(400);
-
-  assert.equal(badExtensionResponse.body.code, 'INVALID_AVATAR_KEY');
-
-  // Track S3 deletions
   const deletedKeys = [];
+  const uploadedObjects = new Map();
   const originalS3Send = s3Client.send;
+
   s3Client.send = async (command) => {
-    if (command?.input?.Key) {
+    const cmdName = command.constructor.name;
+    if (cmdName === 'PutObjectCommand') {
+      uploadedObjects.set(command.input.Key, command.input);
+      return {};
+    }
+    if (cmdName === 'DeleteObjectCommand') {
       deletedKeys.push(command.input.Key);
+      return {};
     }
     return {};
   };
 
   try {
-    // 3. Replaces avatar with valid key -> old avatar is deleted from S3
-    const newAvatarKey = `avatars/${currentUserId}/22222222-2222-2222-2222-222222222222.webp`;
-    const replaceResponse = await request(app)
-      .patch('/api/v1/users/me')
+    const avatarBuffer = await sharp({
+      create: {
+        width: 300,
+        height: 300,
+        channels: 3,
+        background: { r: 120, g: 150, b: 200 },
+      },
+    })
+      .jpeg()
+      .toBuffer();
+
+    // 1. PUT avatar replaces old avatar, returns 200, cleans up previous S3 file
+    const uploadRes = await request(app)
+      .put('/api/v1/users/me/avatar')
       .set('Authorization', `Bearer ${accessToken}`)
-      .send({ avatarKey: newAvatarKey })
+      .attach('avatar', avatarBuffer, 'avatar.jpg')
       .expect(200);
 
-    assert.equal(replaceResponse.body.data.user.avatarKey, newAvatarKey);
-    assert.deepEqual(deletedKeys, [
-      `avatars/${currentUserId}/11111111-1111-1111-1111-111111111111.png`,
-    ]);
+    assert.equal(uploadRes.body.success, true);
+    assert.match(
+      uploadRes.body.data.user.avatarKey,
+      new RegExp(`^avatars/${currentUserId}/[0-9a-f-]{36}\\.webp$`),
+    );
+    assert.ok(uploadRes.body.data.avatarUrl);
+    assert.equal(
+      deletedKeys.includes(`avatars/${currentUserId}/11111111-1111-1111-1111-111111111111.webp`),
+      true,
+    );
 
-    // 4. Removes avatar by setting avatarKey: null -> previous avatar is deleted from S3
-    const removeResponse = await request(app)
-      .patch('/api/v1/users/me')
+    const newKey = uploadRes.body.data.user.avatarKey;
+    assert.ok(uploadedObjects.has(newKey));
+
+    // 2. DELETE avatar removes newly uploaded avatar from S3 and clears user.avatarKey
+    const deleteRes = await request(app)
+      .delete('/api/v1/users/me/avatar')
       .set('Authorization', `Bearer ${accessToken}`)
-      .send({ avatarKey: null })
       .expect(200);
 
-    assert.equal(removeResponse.body.data.user.avatarKey, null);
-    assert.deepEqual(deletedKeys, [
-      `avatars/${currentUserId}/11111111-1111-1111-1111-111111111111.png`,
-      newAvatarKey,
-    ]);
+    assert.equal(deleteRes.body.success, true);
+    assert.equal(deleteRes.body.data.user.avatarKey, null);
+    assert.ok(deletedKeys.includes(newKey));
   } finally {
     s3Client.send = originalS3Send;
   }
