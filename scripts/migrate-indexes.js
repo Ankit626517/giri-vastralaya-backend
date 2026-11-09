@@ -2,50 +2,101 @@ import 'dotenv/config';
 import { fileURLToPath } from 'node:url';
 
 import { connectDatabase, disconnectDatabase } from '../src/config/database.js';
+import User from '../src/models/user-model.js';
+import Session from '../src/models/session-model.js';
+import Category from '../src/models/category-model.js';
 import Product from '../src/models/product-model.js';
 import ProcessedImage from '../src/models/processed-image-model.js';
+import InventoryLog from '../src/models/inventory-log-model.js';
 import logger from '../src/utils/logger.js';
 
-export const migrateIndexes = async () => {
-  logger.info('Starting catalog indexes migration...');
-  console.log('🔄 Starting catalog indexes migration...');
+export const migrateIndexes = async (options = {}) => {
+  const isApply = options.apply === true || process.argv.includes('--apply');
 
-  const collection = Product.collection;
-  const existingIndexes = await collection.indexes();
+  console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
+  console.log(`🔄 SCHEMA INDEXES MIGRATION (MODE: ${isApply ? 'APPLY' : 'DRY RUN'})`);
+  console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n');
 
-  // Find any existing text index
-  for (const idx of existingIndexes) {
-    const isTextIndex = Object.values(idx.key || {}).some((v) => v === 'text');
-    if (isTextIndex) {
-      console.log(
-        `ℹ️  Found existing text index: "${idx.name}". Dropping it to apply new language & weights...`,
-      );
-      await collection.dropIndex(idx.name);
-      console.log(`✅ Successfully dropped text index: "${idx.name}".`);
+  const models = [
+    { name: 'User', model: User },
+    { name: 'Session', model: Session },
+    { name: 'Category', model: Category },
+    { name: 'Product', model: Product },
+    { name: 'ProcessedImage', model: ProcessedImage },
+    { name: 'InventoryLog', model: InventoryLog },
+  ];
+
+  if (!isApply) {
+    console.log('⚠️  DRY RUN ONLY. No changes will be written to MongoDB.');
+    console.log(
+      'ℹ️  To execute index creations and drops, pass: npm run migrate:indexes -- --apply\n',
+    );
+
+    const dryRunSummary = {};
+    for (const { name, model } of models) {
+      const existingIndexes = await model.collection.indexes().catch(() => []);
+      const diff = await model.diffIndexes().catch(() => ({ toDrop: [], toCreate: [] }));
+      const toDrop = diff.toDrop || [];
+      const toCreate = diff.toCreate || [];
+
+      console.log(`📦 Collection: ${model.collection.name} (${name})`);
+      console.log(`   Active indexes in MongoDB (${existingIndexes.length})`);
+      if (toDrop.length === 0 && toCreate.length === 0) {
+        console.log('   ✅ Schema is up-to-date. No changes planned.');
+      } else {
+        if (toDrop.length > 0) {
+          console.log(`   🗑️  Planned DROPS (${toDrop.length}): ${toDrop.join(', ')}`);
+        }
+        if (toCreate.length > 0) {
+          const createNames = toCreate
+            .map((c) => (c.name ? c.name : JSON.stringify(c.key || c)))
+            .join(', ');
+          console.log(`   ➕ Planned CREATES (${toCreate.length}): ${createNames}`);
+        }
+      }
+      dryRunSummary[name] = { toDrop, toCreate };
+    }
+
+    console.log('\n✅ Dry run complete. Database was not modified.');
+    return { dryRun: true, summary: dryRunSummary };
+  }
+
+  logger.info('Starting schema indexes migration (--apply mode)...');
+  console.log('🚀 Executing index migrations against MongoDB collections...');
+
+  // For Product: drop existing text index if language or weights need update
+  try {
+    const productIndexes = await Product.collection.indexes();
+    for (const idx of productIndexes) {
+      const isTextIndex = Object.values(idx.key || {}).some((v) => v === 'text');
+      if (isTextIndex) {
+        console.log(
+          `ℹ️  Found existing text index on products: "${idx.name}". Dropping it to sync definition...`,
+        );
+        await Product.collection.dropIndex(idx.name);
+        console.log(`✅ Dropped text index: "${idx.name}".`);
+      }
+    }
+  } catch (_e) {
+    // If collection doesn't exist yet, syncIndexes creates it
+  }
+
+  const results = {};
+
+  for (const { name, model } of models) {
+    console.log(`🔄 Syncing indexes for collection: ${model.collection.name} (${name})...`);
+    await model.syncIndexes();
+    const activeIndexes = await model.collection.indexes().catch(() => []);
+    results[name] = activeIndexes;
+    console.log(`✅ ${name} active indexes (${activeIndexes.length}):`);
+    for (const idx of activeIndexes) {
+      console.log(`   - ${idx.name}: ${JSON.stringify(idx.key)}`);
     }
   }
 
-  // Use Mongoose syncIndexes to rebuild indexes per current schema definitions
-  console.log('🔄 Syncing all indexes with current Product schema...');
-  await Product.syncIndexes();
-
-  console.log('🔄 Syncing all indexes with current ProcessedImage schema...');
-  await ProcessedImage.syncIndexes();
-
-  const finalIndexes = await collection.indexes();
-  console.log('✅ Index migration complete. Active indexes on products collection:');
-  for (const idx of finalIndexes) {
-    console.log(`   - ${idx.name}: ${JSON.stringify(idx.key)}`);
-  }
-
-  const processedImageIndexes = await ProcessedImage.collection.indexes();
-  console.log('✅ Active indexes on processed_images collection:');
-  for (const idx of processedImageIndexes) {
-    console.log(`   - ${idx.name}: ${JSON.stringify(idx.key)}`);
-  }
-
-  logger.info('Catalog index migration completed successfully.');
-  return { success: true, count: finalIndexes.length };
+  logger.info('All collection indexes migrated and synced successfully.');
+  console.log('\n🎉 All collection indexes migrated and synced successfully.');
+  return { success: true, results };
 };
 
 const run = async () => {
@@ -55,7 +106,7 @@ const run = async () => {
     await disconnectDatabase();
     process.exit(0);
   } catch (error) {
-    console.error('❌ Failed to migrate product indexes:', error.message);
+    console.error('❌ Failed to migrate collection indexes:', error.message);
     await disconnectDatabase().catch(() => {});
     process.exit(1);
   }

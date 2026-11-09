@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import User from '../../src/models/user-model.js';
+process.env.NODE_ENV = 'test';
+
+const { default: User } = await import('../../src/models/user-model.js');
 
 test('User hashes a password before save and compares it securely', async () => {
   const user = new User({

@@ -85,6 +85,7 @@ export const processDirectImageUpload = async ({
   profileName,
   userId = null,
   skipConcurrencyGate = false,
+  customId = null,
 }) => {
   const profile = UPLOAD_PROFILES[profileName];
   if (!profile) {
@@ -191,7 +192,7 @@ export const processDirectImageUpload = async ({
     }
 
     // 6. Generate server-controlled UUID keys (never trust client filename)
-    const imageId = uuidv4();
+    const imageId = customId || uuidv4();
     const keyMap = profile.generateKeys(imageId, userId);
 
     // 7. Process variants in parallel with auto-orient and EXIF stripping

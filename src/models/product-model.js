@@ -294,7 +294,7 @@ const productSchema = new Schema(
       default: null,
     },
   },
-  { timestamps: true },
+  { timestamps: true, autoIndex: false, autoCreate: false },
 );
 
 productSchema.index(
@@ -324,7 +324,8 @@ productSchema.index({
   _id: -1,
 });
 productSchema.index({ isActive: 1, isDeleted: 1, category: 1, minEffectivePrice: 1, _id: 1 });
-productSchema.index({ isActive: 1, isDeleted: 1, gender: 1, _id: 1 });
+productSchema.index({ isActive: 1, isDeleted: 1, category: 1, createdAt: -1, _id: -1 });
+productSchema.index({ isActive: 1, isDeleted: 1, gender: 1, createdAt: -1, _id: -1 });
 productSchema.index({
   isActive: 1,
   isDeleted: 1,
@@ -332,7 +333,12 @@ productSchema.index({
   featuredRank: 1,
   _id: 1,
 });
-productSchema.index({ 'variants.size': 1, 'variants.color': 1 });
+productSchema.index({
+  isActive: 1,
+  isDeleted: 1,
+  'variants.size': 1,
+  'variants.color': 1,
+});
 productSchema.index(
   { title: 'text', tags: 'text', description: 'text' },
   {

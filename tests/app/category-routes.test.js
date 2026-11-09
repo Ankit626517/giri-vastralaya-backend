@@ -20,6 +20,7 @@ process.env.RATE_LIMIT_WINDOW_MS = '60000';
 const { default: app } = await import('../../src/app/app.js');
 const { slugify } = await import('../../src/utils/slugify.js');
 const { default: Category } = await import('../../src/models/category-model.js');
+const { default: Product } = await import('../../src/models/product-model.js');
 const { default: User } = await import('../../src/models/user-model.js');
 const { createAccessToken } = await import('../../src/utils/token.js');
 const {
@@ -29,6 +30,7 @@ const {
   getCategoryDepth,
   getCategoryTree,
   saveCategoryWithSlugRetry,
+  toggleCategoryActive,
   updateCategory,
 } = await import('../../src/services/category-service.js');
 const { seedCategories } = await import('../../scripts/seed-categories.js');
@@ -58,6 +60,9 @@ const originalCategoryFindById = Category.findById;
 const originalCategoryFind = Category.find;
 const originalCategoryCountDocuments = Category.countDocuments;
 const originalCategorySave = Category.prototype.save;
+const originalProductCountDocuments = Product.countDocuments;
+
+Product.countDocuments = async () => 0;
 
 Category.prototype.save = async function () {
   return this;
@@ -70,6 +75,7 @@ test.after(() => {
   Category.find = originalCategoryFind;
   Category.countDocuments = originalCategoryCountDocuments;
   Category.prototype.save = originalCategorySave;
+  Product.countDocuments = originalProductCountDocuments;
 });
 
 test('slugify preserves Devanagari Hindi marks and NFC normalization', () => {
@@ -478,11 +484,122 @@ test('Category deletion is blocked when active children exist and soft deletes o
 
   // No active children -> succeeds with soft delete
   Category.countDocuments = async () => 0;
+  Product.countDocuments = async () => 0;
   const result = await deleteCategory(cat._id);
   assert.equal(result.isDeleted, true);
   assert.equal(cat.isDeleted, true);
   assert.equal(cat.isActive, false);
   assert.notEqual(cat.deletedAt, null);
+});
+
+test('Category deletion is blocked for any non-deleted products and deactivation is blocked only for active products', async () => {
+  const cat = {
+    _id: '507f1f77bcf86cd799439302',
+    name: 'Leaf Cat with Products',
+    isDeleted: false,
+    isActive: true,
+    save: async () => {},
+  };
+
+  Category.findOne = async () => cat;
+  Category.find = () => ({
+    select: async () => [],
+  });
+  Category.countDocuments = async () => 0; // no subcategories
+
+  // 1. Deletion blocked when non-deleted products exist (even if inactive)
+  Product.countDocuments = async (query) => {
+    // If querying for any non-deleted products (no isActive filter)
+    if (query && query.isDeleted === false && query.isActive === undefined) {
+      return 2; // inactive non-deleted products exist
+    }
+    // If querying for active products
+    if (query && query.isActive === true) {
+      return 0; // no active products
+    }
+    return 0;
+  };
+
+  await assert.rejects(() => deleteCategory(cat._id), {
+    code: 'CATEGORY_HAS_PRODUCTS',
+    statusCode: 400,
+  });
+
+  // 2. Deactivation succeeds when products exist but are all inactive
+  const toggledInactive = await toggleCategoryActive(cat._id, false);
+  assert.equal(toggledInactive.isActive, false);
+
+  // 3. Deactivation blocked when active products exist
+  Product.countDocuments = async (query) => {
+    if (query && query.isActive === true) {
+      return 3; // active products exist
+    }
+    return 3;
+  };
+  cat.isActive = true; // reset to active for test
+
+  await assert.rejects(() => toggleCategoryActive(cat._id, false), {
+    code: 'HAS_ACTIVE_PRODUCTS',
+    statusCode: 400,
+  });
+
+  await assert.rejects(() => updateCategory(cat._id, { isActive: false }), {
+    code: 'HAS_ACTIVE_PRODUCTS',
+    statusCode: 400,
+  });
+
+  // 4. When products count is 0, deletion succeeds
+  Product.countDocuments = async () => 0;
+  const result = await deleteCategory(cat._id);
+  assert.equal(result.isDeleted, true);
+});
+
+test('Category deletion is blocked when descendant subcategory has non-deleted products', async () => {
+  const parentCat = {
+    _id: '507f1f77bcf86cd799439310',
+    name: 'Parent Cat',
+    isDeleted: false,
+    isActive: true,
+    save: async () => {},
+  };
+  const childCat = {
+    _id: '507f1f77bcf86cd799439311',
+    parent: parentCat._id,
+    name: 'Child Inactive Subcat',
+    isDeleted: false,
+    isActive: false, // inactive child
+    save: async () => {},
+  };
+
+  Category.findOne = async (q) => {
+    if (q._id === parentCat._id) return parentCat;
+    if (q._id === childCat._id) return childCat;
+    return null;
+  };
+  Category.countDocuments = async (q) => {
+    // Parent has no ACTIVE children (child is inactive)
+    if (q.isActive === true) return 0;
+    return 1;
+  };
+  Category.find = (q) => ({
+    select: async () => {
+      if (q.parent === parentCat._id) return [childCat];
+      return [];
+    },
+  });
+
+  // Product is attached to the descendant subcategory (childCat._id)
+  Product.countDocuments = async (q) => {
+    assert.ok(Array.isArray(q.category.$in), 'Query must check $in subtreeIds');
+    const hasChildInQuery = q.category.$in.some((id) => id?.toString() === childCat._id.toString());
+    assert.equal(hasChildInQuery, true, 'Subtree IDs must include descendant category ID');
+    return 1; // descendant has 1 product
+  };
+
+  await assert.rejects(() => deleteCategory(parentCat._id), {
+    code: 'CATEGORY_HAS_PRODUCTS',
+    statusCode: 400,
+  });
 });
 
 test('Admin category endpoints require admin authentication', async () => {

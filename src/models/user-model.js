@@ -1,6 +1,8 @@
 import bcrypt from 'bcrypt';
 import mongoose from 'mongoose';
 
+import { getBcryptRounds } from '../config/env.js';
+
 const { Schema, model } = mongoose;
 
 const userSchema = new Schema(
@@ -30,7 +32,7 @@ const userSchema = new Schema(
     isDeleted: { type: Boolean, default: false },
     deletedAt: Date,
   },
-  { timestamps: true },
+  { timestamps: true, autoIndex: false, autoCreate: false },
 );
 
 userSchema.pre('save', async function hashPassword() {
@@ -38,7 +40,8 @@ userSchema.pre('save', async function hashPassword() {
     return;
   }
 
-  this.password = await bcrypt.hash(this.password, 12);
+  const saltRounds = getBcryptRounds();
+  this.password = await bcrypt.hash(this.password, saltRounds);
 });
 
 userSchema.methods.comparePassword = async function comparePassword(candidatePassword) {
@@ -48,6 +51,9 @@ userSchema.methods.comparePassword = async function comparePassword(candidatePas
 
   return bcrypt.compare(candidatePassword, this.password);
 };
+
+userSchema.index({ googleId: 1 }, { unique: true, sparse: true });
+userSchema.index({ isDeleted: 1 });
 
 const User = mongoose.models.User || model('User', userSchema);
 

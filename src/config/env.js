@@ -148,6 +148,13 @@ export const getAdminUrl = () => {
 export const getAdminSeedEmail = () => getRequiredEnv('ADMIN_SEED_EMAIL');
 export const getAdminSeedPassword = () => getRequiredEnv('ADMIN_SEED_PASSWORD');
 
+export const getBcryptRounds = () => {
+  const raw = process.env.BCRYPT_ROUNDS;
+  if (!raw) return 12;
+  const parsed = parseInt(raw, 10);
+  return Number.isNaN(parsed) ? 12 : parsed;
+};
+
 export const validateRequiredEnv = () => {
   const isProd = process.env.NODE_ENV === 'production';
 
@@ -185,6 +192,15 @@ export const validateRequiredEnv = () => {
     const val = process.env[name];
     if (!val || typeof val !== 'string' || !val.trim()) {
       throw new Error(`Missing required environment variable in production: ${name}`);
+    }
+  }
+
+  if (isProd) {
+    const bcryptRounds = getBcryptRounds();
+    if (bcryptRounds < 12) {
+      throw new Error(
+        `Production security violation: BCRYPT_ROUNDS must be at least 12 (received: ${bcryptRounds})`,
+      );
     }
   }
 };

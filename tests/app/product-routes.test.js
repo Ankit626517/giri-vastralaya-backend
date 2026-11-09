@@ -20,6 +20,7 @@ process.env.RATE_LIMIT_WINDOW_MS = '60000';
 const { default: app } = await import('../../src/app/app.js');
 const { default: s3Client } = await import('../../src/config/s3.js');
 const { default: Category } = await import('../../src/models/category-model.js');
+const { default: InventoryLog } = await import('../../src/models/inventory-log-model.js');
 const { default: ProcessedImage } = await import('../../src/models/processed-image-model.js');
 const { default: Product } = await import('../../src/models/product-model.js');
 const { default: User } = await import('../../src/models/user-model.js');
@@ -55,10 +56,13 @@ const originalProductSave = Product.prototype.save;
 const originalProductFindOneAndUpdate = Product.findOneAndUpdate;
 const originalProcessedImageFind = ProcessedImage.find;
 const originalProcessedImageUpdateMany = ProcessedImage.updateMany;
+const originalInventoryLogCreate = InventoryLog.create;
 
 Product.prototype.save = async function () {
   return this;
 };
+
+InventoryLog.create = async () => [];
 
 ProcessedImage.find = (query) => ({
   lean: async () =>
@@ -85,6 +89,7 @@ test.after(() => {
   Product.findOneAndUpdate = originalProductFindOneAndUpdate;
   ProcessedImage.find = originalProcessedImageFind;
   ProcessedImage.updateMany = originalProcessedImageUpdateMany;
+  InventoryLog.create = originalInventoryLogCreate;
 });
 
 const leafCategoryId = '507f1f77bcf86cd799439001';

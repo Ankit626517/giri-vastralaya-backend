@@ -1,7 +1,10 @@
 import * as productService from '../services/product-service.js';
 
 export const createProduct = async (request, response) => {
-  const product = await productService.createProduct(request.body);
+  const product = await productService.createProduct({
+    ...request.body,
+    adminId: request.user?.id,
+  });
 
   response.status(201).json({
     success: true,
@@ -29,7 +32,11 @@ export const getProductByIdAdmin = async (request, response) => {
 };
 
 export const updateProduct = async (request, response) => {
-  const product = await productService.updateProduct(request.params.id, request.body);
+  const product = await productService.updateProduct(
+    request.params.id,
+    request.body,
+    request.user?.id,
+  );
 
   response.status(200).json({
     success: true,
@@ -67,6 +74,7 @@ export const updateVariantStock = async (request, response) => {
     stock: request.body.stock,
     adjustment: request.body.adjustment,
     reason: request.body.reason,
+    adminId: request.user?.id,
   });
 
   response.status(200).json({

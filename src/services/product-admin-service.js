@@ -114,6 +114,13 @@ export const createProduct = async (productData) => {
     }).catch(() => {});
   }
 
+  // Record initial stock log for created variants through the single choke point
+  await applyProductVariantStockUpdate({
+    productId: savedProduct._id,
+    initialVariants: savedProduct.variants,
+    adminId: productData.adminId,
+  }).catch(() => {});
+
   return savedProduct;
 };
 
@@ -169,7 +176,7 @@ export const listProductsAdmin = async ({ page = 1, limit = 20, isActive, catego
   };
 };
 
-export const updateProduct = async (id, updateData) => {
+export const updateProduct = async (id, updateData, adminId) => {
   const existingProduct = await Product.findOne({ _id: id, isDeleted: false });
   if (!existingProduct) {
     throw new AppError('Product not found', 404, 'PRODUCT_NOT_FOUND');
@@ -343,6 +350,23 @@ export const updateProduct = async (id, updateData) => {
       entityType: 'product',
       entityId: updatedProduct._id,
     }).catch(() => {});
+  }
+
+  // Record initial stock for any newly added variants
+  if (updateData.variants && Array.isArray(updateData.variants)) {
+    const existingVariantIds = new Set(
+      (existingProduct.variants || []).map((v) => v._id?.toString()).filter(Boolean),
+    );
+    const addedVariants = (updatedProduct.variants || []).filter(
+      (v) => v._id && !existingVariantIds.has(v._id.toString()),
+    );
+    if (addedVariants.length > 0) {
+      await applyProductVariantStockUpdate({
+        productId: updatedProduct._id,
+        initialVariants: addedVariants,
+        adminId,
+      }).catch(() => {});
+    }
   }
 
   return updatedProduct;

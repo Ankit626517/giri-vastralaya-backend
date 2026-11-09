@@ -117,6 +117,8 @@ test.after(() => {
   Product.exists = originalProductExists;
 });
 
+let cachedDefaultTestBuffer = null;
+
 // Helper to generate a valid test image buffer
 const createTestImageBuffer = async ({
   width = 800,
@@ -125,6 +127,10 @@ const createTestImageBuffer = async ({
   withExif = false,
   withGps = false,
 } = {}) => {
+  if (!withExif && !withGps && width === 800 && height === 1067 && format === 'jpeg') {
+    if (cachedDefaultTestBuffer) return cachedDefaultTestBuffer;
+  }
+
   let img = sharp({
     create: {
       width,
@@ -153,9 +159,15 @@ const createTestImageBuffer = async ({
     });
   }
 
-  if (format === 'png') return img.png().toBuffer();
-  if (format === 'webp') return img.webp().toBuffer();
-  return img.jpeg().toBuffer();
+  let buf;
+  if (format === 'png') buf = await img.png().toBuffer();
+  else if (format === 'webp') buf = await img.webp().toBuffer();
+  else buf = await img.jpeg().toBuffer();
+
+  if (!withExif && !withGps && width === 800 && height === 1067 && format === 'jpeg') {
+    cachedDefaultTestBuffer = buf;
+  }
+  return buf;
 };
 
 // 1. Key derivation helper unit tests
@@ -1024,7 +1036,7 @@ test('Concurrency gate slot is released when client aborts request mid-stream', 
     clientReq.write(validBuffer.subarray(0, 100));
     clientReq.destroy();
     holdRelease();
-    await new Promise((r) => setTimeout(r, 100));
+    await new Promise((r) => setTimeout(r, 15));
     assert.equal(getActiveProcessingCount(), 0, 'Slot must be 0 after client abort');
   } finally {
     s3Client.send = originalS3Send;

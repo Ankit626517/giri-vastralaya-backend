@@ -44,7 +44,7 @@ const categorySchema = new Schema(
       default: null,
     },
   },
-  { timestamps: true },
+  { timestamps: true, autoIndex: false, autoCreate: false },
 );
 
 categorySchema.index(
@@ -56,6 +56,7 @@ categorySchema.index(
 );
 
 categorySchema.index({ parent: 1, isActive: 1, sortOrder: 1 });
+categorySchema.index({ isDeleted: 1, isActive: 1 });
 
 const Category = mongoose.models.Category || model('Category', categorySchema);
 

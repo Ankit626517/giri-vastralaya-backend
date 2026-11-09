@@ -73,6 +73,8 @@ const processedImageSchema = new mongoose.Schema(
   {
     timestamps: true,
     collection: 'processed_images',
+    autoIndex: false,
+    autoCreate: false,
   },
 );
 

@@ -3,6 +3,9 @@
   "version": "1.0.0",
   "description": "A set of instruction files to give your AI coding agent so it builds the backend phase by phase, following your decisions and rules.",
   "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
   "main": "src/server/server.js",
   "directories": {
     "doc": "docs"
@@ -14,11 +17,15 @@
     "format:check": "prettier --check src scripts tests eslint.config.js package.json",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
+    "audit:indexes": "node scripts/audit-indexes.js",
     "migrate:indexes": "node scripts/migrate-indexes.js",
+    "perf:explain": "node scripts/perf-explain.js",
     "seed:admin": "node scripts/seed-admin.js",
     "seed:categories": "node scripts/seed-categories.js",
+    "seed:products": "node scripts/seed-products.js",
+    "seed:products:clean": "node scripts/seed-products.js --clean",
     "start": "node src/server/server.js",
-    "test": "node --test --test-concurrency=2"
+    "test": "node --import ./tests/setup.js --test \"tests/**/*.test.js\""
   },
   "keywords": [],
   "author": "",

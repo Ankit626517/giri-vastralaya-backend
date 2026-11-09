@@ -13,7 +13,7 @@ const sessionSchema = new Schema(
     expiresAt: { type: Date, required: true, index: true, expires: 0 },
     revoked: { type: Boolean, default: false, index: true },
   },
-  { timestamps: true },
+  { timestamps: true, autoIndex: false, autoCreate: false },
 );
 
 const Session = mongoose.models.Session || model('Session', sessionSchema);

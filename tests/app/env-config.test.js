@@ -7,6 +7,7 @@ const {
   getAwsPublicBucket,
   getAwsRegion,
   getAwsSecretAccessKey,
+  getBcryptRounds,
   getStoreName,
   validateRequiredEnv,
 } = await import('../../src/config/env.js');
@@ -60,6 +61,7 @@ test('In production mode, validateRequiredEnv requires all critical variables an
     AWS_ACCESS_KEY_ID: 'PROD_KEY_ID',
     AWS_SECRET_ACCESS_KEY: 'PROD_SECRET_KEY',
     CLOUDFRONT_DOMAIN: 'd111111abcdef8.cloudfront.net',
+    BCRYPT_ROUNDS: '12',
   };
 
   const requiredProductionKeys = [
@@ -111,6 +113,51 @@ test('In production mode, validateRequiredEnv requires all critical variables an
         },
       );
     }
+  } finally {
+    process.env = originalEnv;
+  }
+});
+
+test('getBcryptRounds defaults to 12 and validateRequiredEnv fails in production if BCRYPT_ROUNDS < 12', () => {
+  const originalEnv = { ...process.env };
+  try {
+    // 1. Default to 12
+    delete process.env.BCRYPT_ROUNDS;
+    assert.equal(getBcryptRounds(), 12);
+
+    // 2. Explicit parse
+    process.env.BCRYPT_ROUNDS = '14';
+    assert.equal(getBcryptRounds(), 14);
+
+    // 3. Fails in production if < 12
+    process.env.NODE_ENV = 'production';
+    process.env.BCRYPT_ROUNDS = '10';
+    process.env.MONGODB_URI = 'mongodb://localhost:27017/prod';
+    process.env.PORT = '5000';
+    process.env.JWT_ACCESS_SECRET = 'secret1';
+    process.env.JWT_ACCESS_EXPIRES_IN = '15m';
+    process.env.JWT_REFRESH_SECRET = 'secret2';
+    process.env.JWT_REFRESH_EXPIRES_IN = '7d';
+    process.env.CLIENT_URL = 'https://client.example.test';
+    process.env.ADMIN_URL = 'https://admin.example.test';
+    process.env.EMAIL_HOST = 'smtp.example.test';
+    process.env.EMAIL_PORT = '587';
+    process.env.EMAIL_USERNAME = 'user';
+    process.env.EMAIL_PASSWORD = 'password';
+    process.env.EMAIL_FROM = 'noreply@example.test';
+    process.env.STORE_NAME = 'Store';
+    process.env.GOOGLE_CLIENT_ID = 'google';
+    process.env.AWS_REGION = 'ap-south-1';
+    process.env.AWS_S3_PUBLIC_BUCKET = 'pub';
+    process.env.AWS_S3_PRIVATE_BUCKET = 'priv';
+    process.env.AWS_ACCESS_KEY_ID = 'id';
+    process.env.AWS_SECRET_ACCESS_KEY = 'secret';
+    process.env.CLOUDFRONT_DOMAIN = 'domain';
+
+    assert.throws(
+      () => validateRequiredEnv(),
+      /Production security violation: BCRYPT_ROUNDS must be at least 12/,
+    );
   } finally {
     process.env = originalEnv;
   }

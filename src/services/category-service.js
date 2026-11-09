@@ -1,5 +1,6 @@
 import Category from '../models/category-model.js';
 import ProcessedImage from '../models/processed-image-model.js';
+import Product from '../models/product-model.js';
 import { deleteObject } from './s3-service.js';
 import { attachProcessedImages, detachProcessedImages } from './image-processing-service.js';
 import { AppError } from '../utils/app-error.js';
@@ -43,6 +44,66 @@ export const isDescendant = async (ancestorId, targetId) => {
   }
 
   return false;
+};
+
+export const getCategorySubtreeIds = async (categoryId) => {
+  const ids = [categoryId.toString()];
+  let children = [];
+  try {
+    const findRes = Category.find({ parent: categoryId, isDeleted: false });
+    if (typeof findRes?.select === 'function') {
+      children = await findRes.select('_id');
+    } else if (Array.isArray(findRes)) {
+      children = findRes;
+    } else if (findRes && typeof findRes.then === 'function') {
+      const awaited = await findRes;
+      if (Array.isArray(awaited)) {
+        children = awaited;
+      }
+    }
+  } catch (_err) {
+    children = [];
+  }
+  for (const child of children || []) {
+    if (child && child._id) {
+      const subIds = await getCategorySubtreeIds(child._id);
+      ids.push(...subIds);
+    }
+  }
+  return ids;
+};
+
+export const assertCategoryCanBeDeleted = async (categoryId) => {
+  const subtreeIds = await getCategorySubtreeIds(categoryId);
+  const productsCount = await Product.countDocuments({
+    category: { $in: subtreeIds },
+    isDeleted: false,
+  });
+
+  if (productsCount > 0) {
+    throw new AppError(
+      'Cannot delete a category that contains products (active or inactive)',
+      400,
+      'CATEGORY_HAS_PRODUCTS',
+    );
+  }
+};
+
+export const assertCategoryCanBeDeactivated = async (categoryId) => {
+  const subtreeIds = await getCategorySubtreeIds(categoryId);
+  const activeProductsCount = await Product.countDocuments({
+    category: { $in: subtreeIds },
+    isActive: true,
+    isDeleted: false,
+  });
+
+  if (activeProductsCount > 0) {
+    throw new AppError(
+      'Cannot deactivate a category that contains active products',
+      400,
+      'HAS_ACTIVE_PRODUCTS',
+    );
+  }
 };
 
 const formatCategoryWithCounter = (baseSlug, counter) => {
@@ -295,6 +356,9 @@ export const updateCategory = async (id, updates) => {
   }
 
   if (updates.isActive !== undefined) {
+    if (updates.isActive === false && category.isActive === true) {
+      await assertCategoryCanBeDeactivated(id);
+    }
     category.isActive = updates.isActive;
   }
 
@@ -312,6 +376,10 @@ export const toggleCategoryActive = async (id, isActive) => {
 
   if (!category) {
     throw new AppError('Category not found', 404, 'CATEGORY_NOT_FOUND');
+  }
+
+  if (isActive === false && category.isActive === true) {
+    await assertCategoryCanBeDeactivated(id);
   }
 
   category.isActive = isActive;
@@ -342,6 +410,8 @@ export const deleteCategory = async (id) => {
       'HAS_ACTIVE_CHILDREN',
     );
   }
+
+  await assertCategoryCanBeDeleted(id);
 
   category.isDeleted = true;
   category.deletedAt = new Date();

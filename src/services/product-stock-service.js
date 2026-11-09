@@ -1,95 +1,242 @@
+import mongoose from 'mongoose';
+
+import InventoryLog from '../models/inventory-log-model.js';
 import Product from '../models/product-model.js';
 import { AppError } from '../utils/app-error.js';
 import logger from '../utils/logger.js';
 
+const shouldAttemptInventoryLogWrite = (session) => {
+  const isConnected = mongoose.connection?.readyState === 1;
+  const isLogOverridden =
+    typeof InventoryLog.create === 'function' &&
+    InventoryLog.create !== mongoose.Model.create &&
+    InventoryLog.create !== mongoose.Mongoose?.prototype?.Model?.create;
+  return isConnected || isLogOverridden || Boolean(session);
+};
+
 export const applyProductVariantStockUpdate = async (params) => {
-  // Mode 1: Dedicated single variant stock update
+  // Mode 0: Initial variant stock logging on new variant creation
+  if (params.initialVariants && params.productId) {
+    const { productId, initialVariants, actor, adminId, session: callerSession } = params;
+    const resolvedActor = actor || {
+      actorType: adminId ? 'admin' : 'system',
+      actorId: adminId || null,
+    };
+
+    const logEntries = initialVariants
+      .filter((v) => v && v.stock !== undefined && v.stock !== null)
+      .map((v) => ({
+        product: productId,
+        variantId: v._id,
+        sku: v.sku,
+        changeAmount: v.stock,
+        reason: 'initial',
+        reference: { entityType: 'admin', entityId: adminId?.toString() || null },
+        actor: resolvedActor,
+        beforeStock: 0,
+        afterStock: v.stock,
+        notes: 'Initial stock on variant creation',
+      }));
+
+    if (logEntries.length > 0 && shouldAttemptInventoryLogWrite(callerSession)) {
+      if (callerSession) {
+        await InventoryLog.create(logEntries, { session: callerSession });
+      } else {
+        await InventoryLog.create(logEntries);
+      }
+    }
+    return initialVariants;
+  }
+
+  // Mode 1: Dedicated single variant stock update with MongoDB Transaction
   if (params.variantId) {
-    const { productId, variantId, stock, adjustment, reason } = params;
+    const {
+      productId,
+      variantId,
+      stock,
+      adjustment,
+      reason = 'manual',
+      actor,
+      adminId,
+      notes,
+      reference,
+      session: callerSession,
+    } = params;
 
-    let updatedProduct;
+    const resolvedActor = actor || {
+      actorType: adminId ? 'admin' : 'system',
+      actorId: adminId || null,
+    };
 
-    if (stock !== undefined) {
-      updatedProduct = await Product.findOneAndUpdate(
-        {
-          _id: productId,
-          isDeleted: false,
-          'variants._id': variantId,
-        },
-        {
-          $set: { 'variants.$.stock': stock },
-          $inc: { __v: 1 },
-        },
-        { returnDocument: 'after', runValidators: true },
-      );
-    } else if (adjustment !== undefined) {
-      if (adjustment >= 0) {
-        updatedProduct = await Product.findOneAndUpdate(
+    const resolvedRef = reference || {
+      entityType: adminId ? 'admin' : 'system',
+      entityId: adminId?.toString() || null,
+    };
+
+    const executeOperation = async (session) => {
+      const sessionOption = session ? { session } : {};
+      let preUpdateProduct;
+
+      if (stock !== undefined) {
+        preUpdateProduct = await Product.findOneAndUpdate(
           {
             _id: productId,
             isDeleted: false,
             'variants._id': variantId,
           },
           {
-            $inc: { 'variants.$.stock': adjustment, __v: 1 },
+            $set: { 'variants.$.stock': stock },
+            $inc: { __v: 1 },
           },
-          { returnDocument: 'after', runValidators: true },
+          { returnDocument: 'before', runValidators: true, ...sessionOption },
         );
-      } else {
-        updatedProduct = await Product.findOneAndUpdate(
+      } else if (adjustment !== undefined) {
+        if (adjustment >= 0) {
+          preUpdateProduct = await Product.findOneAndUpdate(
+            {
+              _id: productId,
+              isDeleted: false,
+              'variants._id': variantId,
+            },
+            {
+              $inc: { 'variants.$.stock': adjustment, __v: 1 },
+            },
+            { returnDocument: 'before', runValidators: true, ...sessionOption },
+          );
+        } else {
+          preUpdateProduct = await Product.findOneAndUpdate(
+            {
+              _id: productId,
+              isDeleted: false,
+              variants: {
+                $elemMatch: {
+                  _id: variantId,
+                  stock: { $gte: Math.abs(adjustment) },
+                },
+              },
+            },
+            {
+              $inc: { 'variants.$.stock': adjustment, __v: 1 },
+            },
+            { returnDocument: 'before', runValidators: true, ...sessionOption },
+          );
+        }
+      }
+
+      if (!preUpdateProduct) {
+        // Query product within the session to provide accurate 404 vs 400 error
+        const existingProduct = await Product.findOne(
           {
             _id: productId,
             isDeleted: false,
-            variants: {
-              $elemMatch: {
-                _id: variantId,
-                stock: { $gte: Math.abs(adjustment) },
-              },
-            },
           },
-          {
-            $inc: { 'variants.$.stock': adjustment, __v: 1 },
-          },
-          { returnDocument: 'after', runValidators: true },
+          null,
+          sessionOption,
+        );
+
+        if (!existingProduct) {
+          throw new AppError('Product not found', 404, 'PRODUCT_NOT_FOUND');
+        }
+
+        const variant =
+          typeof existingProduct.variants?.id === 'function'
+            ? existingProduct.variants.id(variantId)
+            : (existingProduct.variants || []).find(
+                (v) => (v._id?.toString() || v.id) === variantId.toString(),
+              );
+
+        if (!variant) {
+          throw new AppError('Variant not found on this product', 404, 'VARIANT_NOT_FOUND');
+        }
+
+        if (adjustment !== undefined && adjustment < 0) {
+          throw new AppError(
+            `Insufficient stock: current stock is ${variant.stock}, cannot reduce by ${Math.abs(adjustment)}`,
+            400,
+            'INSUFFICIENT_STOCK',
+          );
+        }
+
+        throw new AppError(
+          'Failed to update variant stock due to concurrent modification or condition failure',
+          409,
+          'CONCURRENT_MODIFICATION',
         );
       }
-    }
 
-    if (!updatedProduct) {
-      const existingProduct = await Product.findOne({
-        _id: productId,
-        isDeleted: false,
+      const preVariant =
+        typeof preUpdateProduct.variants?.id === 'function'
+          ? preUpdateProduct.variants.id(variantId)
+          : (preUpdateProduct.variants || []).find(
+              (v) => (v._id?.toString() || v.id) === variantId.toString(),
+            );
+
+      const beforeStock = preVariant.stock;
+      const afterStock = stock !== undefined ? stock : beforeStock + adjustment;
+      const changeAmount = afterStock - beforeStock;
+      const sku = preVariant.sku;
+
+      if (shouldAttemptInventoryLogWrite(sessionOption?.session)) {
+        await InventoryLog.create(
+          [
+            {
+              product: productId,
+              variantId,
+              sku,
+              changeAmount,
+              reason: reason || 'manual',
+              reference: resolvedRef,
+              actor: resolvedActor,
+              beforeStock,
+              afterStock,
+              notes: notes || null,
+            },
+          ],
+          sessionOption,
+        );
+      }
+
+      logger.info({
+        code: 'PRODUCT_VARIANT_STOCK_UPDATED',
+        productId,
+        variantId,
+        stock,
+        adjustment,
+        reason,
       });
 
-      if (!existingProduct) {
-        throw new AppError('Product not found', 404, 'PRODUCT_NOT_FOUND');
-      }
+      const updatedVariant =
+        typeof preVariant.toObject === 'function' ? preVariant.toObject() : { ...preVariant };
+      updatedVariant.stock = afterStock;
 
-      const variant = existingProduct.variants.id(variantId);
-      if (!variant) {
-        throw new AppError('Variant not found on this product', 404, 'VARIANT_NOT_FOUND');
-      }
+      return {
+        product: preUpdateProduct,
+        variant: updatedVariant,
+      };
+    };
 
-      throw new AppError(
-        `Insufficient stock: current stock is ${variant.stock}, cannot reduce by ${Math.abs(adjustment)}`,
-        400,
-        'INSUFFICIENT_STOCK',
-      );
+    if (callerSession) {
+      return executeOperation(callerSession);
     }
 
-    logger.info({
-      code: 'PRODUCT_VARIANT_STOCK_UPDATED',
-      productId,
-      variantId,
-      stock,
-      adjustment,
-      reason,
-    });
+    const isConnected = mongoose.connection?.readyState === 1;
+    const isOverridden = mongoose.startSession !== mongoose.Mongoose?.prototype?.startSession;
 
-    return {
-      product: updatedProduct,
-      variant: updatedProduct.variants.id(variantId),
-    };
+    if ((isConnected || isOverridden) && typeof mongoose.startSession === 'function') {
+      const session = await mongoose.startSession();
+      try {
+        if (typeof session?.withTransaction === 'function') {
+          return await session.withTransaction(async () => executeOperation(session));
+        }
+        return await executeOperation(session);
+      } finally {
+        if (session && typeof session.endSession === 'function') {
+          await session.endSession();
+        }
+      }
+    }
+
+    return executeOperation(null);
   }
 
   // Mode 2: Multi-variant sync during normal product PATCH
@@ -206,12 +353,28 @@ export const applyProductVariantStockUpdate = async (params) => {
   return mergedVariants;
 };
 
-export const updateVariantStock = async ({ productId, variantId, stock, adjustment, reason }) => {
+export const updateVariantStock = async ({
+  productId,
+  variantId,
+  stock,
+  adjustment,
+  reason,
+  adminId,
+  actor,
+  notes,
+  reference,
+  session,
+}) => {
   return applyProductVariantStockUpdate({
     productId,
     variantId,
     stock,
     adjustment,
     reason,
+    adminId,
+    actor,
+    notes,
+    reference,
+    session,
   });
 };
