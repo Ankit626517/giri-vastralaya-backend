@@ -110,7 +110,7 @@ Format: `Phase / Step number: short result. Tested how. Notes.`
 
 ## Open Questions / Phase Notes For The Owner
 
-- **Multer Dependency & Vulnerability Tracking (GHSA-q7qp-rjg7-q26m):** Multer is pinned at `2.4.0`. Running `npm audit` flags `GHSA-q7qp-rjg7-q26m` (vulnerability in pending asynchronous `fileFilter` after request teardown). Our codebase does not use `fileFilter` at all (zero occurrences across `src/`). Multer 2.5.0 fixes this issue and was published on 22 October 2026. Under the project's 14-day stability rule, the upgrade to `multer@2.5.0` (or newer) must be performed on or after 5 November 2026, accompanied by a rerun of `npm audit`.
+(empty)
 
 ## Owner Actions Needed
 

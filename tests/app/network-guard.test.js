@@ -73,4 +73,3 @@ test('Network Guard: permits local loopback connections without throwing', async
     await new Promise((resolve) => server.close(resolve));
   }
 });
-
