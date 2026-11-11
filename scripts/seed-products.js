@@ -863,6 +863,10 @@ export const seedProducts = async ({
     throw new Error('Refusing to run seed script in production environment!');
   }
 
+  const rawArgs = process.argv.slice(2);
+  console.log(
+    `[seed-products] Raw CLI args: ${JSON.stringify(rawArgs)} | Mode: ${isConfirmed ? 'EXECUTE' : 'DRY RUN'}`,
+  );
   console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
   console.log(`📦 CATALOG SEED SCRIPT (MODE: ${isConfirmed ? 'EXECUTE' : 'DRY RUN'})`);
   console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
@@ -963,7 +967,10 @@ export const seedProducts = async ({
         description: p.item.description,
         tags: p.item.tags,
         imageKeys: [p.imageKey],
-        variants: p.item.variants,
+        variants: p.item.variants.map((v) => ({
+          ...v,
+          colorKey: v.color ? v.color.trim().toLowerCase() : undefined,
+        })),
         isFeatured: p.item.isFeatured ?? false,
         featuredRank: p.item.featuredRank ?? null,
         adminId: adminUser._id,
@@ -985,6 +992,10 @@ export const cleanSeedProducts = async ({ isConfirmed = false } = {}) => {
     throw new Error('Refusing to run clean seed script in production environment!');
   }
 
+  const rawArgs = process.argv.slice(2);
+  console.log(
+    `[seed-products:clean] Raw CLI args: ${JSON.stringify(rawArgs)} | Mode: ${isConfirmed ? 'EXECUTE' : 'DRY RUN'}`,
+  );
   console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
   console.log(`🧹 CLEAN SEED PRODUCTS SCRIPT (MODE: ${isConfirmed ? 'EXECUTE' : 'DRY RUN'})`);
   console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
@@ -1057,6 +1068,15 @@ const run = async () => {
   const args = process.argv.slice(2);
   const isConfirmed = args.includes('--confirm');
   const isClean = args.includes('--clean');
+  const modeLabel = isClean
+    ? isConfirmed
+      ? 'CLEAN (EXECUTE)'
+      : 'CLEAN (DRY RUN)'
+    : isConfirmed
+      ? 'SEED (EXECUTE)'
+      : 'SEED (DRY RUN)';
+
+  console.log(`[seed-products] Raw CLI args: ${JSON.stringify(args)} | Mode: ${modeLabel}`);
 
   try {
     await connectDatabase();

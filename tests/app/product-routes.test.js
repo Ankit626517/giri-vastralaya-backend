@@ -453,6 +453,49 @@ test('POST /api/v1/admin/products validates size string format (1-10 alphanumeri
   assert.equal(badHexRes.body.code, 'VALIDATION_ERROR');
 });
 
+test('POST /api/v1/admin/products and PATCH /:id reject colorKey in variant request bodies', async () => {
+  User.findOne = async () => adminUser;
+
+  // 1. Create with colorKey in variant rejected
+  const postRes = await request(app)
+    .post('/api/v1/admin/products')
+    .set('Authorization', `Bearer ${adminToken}`)
+    .send({
+      ...validProductPayload,
+      variants: [
+        {
+          color: 'White',
+          colorKey: 'white',
+          size: 'M',
+          sku: 'GV-TEST-SKU-KEY',
+          stock: 5,
+        },
+      ],
+    })
+    .expect(400);
+
+  assert.equal(postRes.body.code, 'VALIDATION_ERROR');
+
+  // 2. Patch with colorKey in variant rejected
+  const patchRes = await request(app)
+    .patch('/api/v1/admin/products/607f1f77bcf86cd799439011')
+    .set('Authorization', `Bearer ${adminToken}`)
+    .send({
+      version: 0,
+      variants: [
+        {
+          color: 'White',
+          colorKey: 'white',
+          size: 'M',
+          sku: 'GV-TEST-SKU-KEY',
+        },
+      ],
+    })
+    .expect(400);
+
+  assert.equal(patchRes.body.code, 'VALIDATION_ERROR');
+});
+
 test('POST /api/v1/admin/products validates HSN code: accepts only 4, 6, or 8 digits', async () => {
   User.findOne = async () => adminUser;
   Category.findOne = async () => mockLeafCategory;

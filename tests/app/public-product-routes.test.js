@@ -25,6 +25,7 @@ const { getActiveCategoryBranchIds, invalidateCategoryCache } =
   await import('../../src/services/category-service.js');
 const { sanitizeSearchQuery } = await import('../../src/validators/product-query-schema.js');
 const { backfillEffectivePrice } = await import('../../scripts/backfill-effective-price.js');
+const { backfillColorKey } = await import('../../scripts/backfill-color-key.js');
 
 const originalCategoryFind = Category.find;
 const originalCategoryFindOne = Category.findOne;
@@ -200,21 +201,27 @@ test('Same-variant filter ($elemMatch): Red in L and Blue in M must NOT match si
   // Assert that $elemMatch is used on variants
   assert.ok(capturedFilter.variants?.$elemMatch);
   assert.deepEqual(capturedFilter.variants.$elemMatch.size, { $in: ['M'] });
-  assert.ok(capturedFilter.variants.$elemMatch.color.$in.some((r) => r.test('Red')));
   assert.deepEqual(capturedFilter.variants.$elemMatch.stock, { $gt: 0 });
+
+  const elemMatch = capturedFilter.variants.$elemMatch;
+  assert.ok(elemMatch.$or);
+  assert.deepEqual(elemMatch.$or[0].colorKey, { $in: ['red'] });
+  assert.ok(elemMatch.$or[1].color.$in.some((r) => r.test('Red')));
 
   // Simulate MongoDB $elemMatch logic in JS to prove product with Red(L) and Blue(M) fails
   const product = {
     variants: [
-      { color: 'Red', size: 'L', stock: 10 },
-      { color: 'Blue', size: 'M', stock: 10 },
+      { color: 'Red', colorKey: 'red', size: 'L', stock: 10 },
+      { color: 'Blue', colorKey: 'blue', size: 'M', stock: 10 },
     ],
   };
 
-  const elemMatch = capturedFilter.variants.$elemMatch;
   const matches = product.variants.some((v) => {
     const sizeOk = !elemMatch.size || elemMatch.size.$in.includes(v.size);
-    const colorOk = !elemMatch.color || elemMatch.color.$in.some((regex) => regex.test(v.color));
+    const colorOk =
+      !elemMatch.$or ||
+      (v.colorKey && elemMatch.$or[0].colorKey.$in.includes(v.colorKey)) ||
+      (!v.colorKey && elemMatch.$or[1].color.$in.some((regex) => regex.test(v.color)));
     const stockOk = !elemMatch.stock || v.stock > 0;
     return sizeOk && colorOk && stockOk;
   });
@@ -532,8 +539,10 @@ test('Color filter escapes hostile regex values, anchors (^...$), and limits cou
   await request(app).get('/api/v1/products?color=%28a%2B%29%2B%24,.*').expect(200);
 
   const elemMatch = capturedFilter.variants.$elemMatch;
-  assert.ok(elemMatch.color);
-  const regexes = elemMatch.color.$in;
+  assert.ok(elemMatch.$or);
+  assert.deepEqual(elemMatch.$or[0].colorKey, { $in: ['(a+)+$', '.*'] });
+
+  const regexes = elemMatch.$or[1].color.$in;
   assert.equal(regexes.length, 2);
 
   // Verify regexes are anchored and safely escaped
@@ -604,4 +613,118 @@ test('Size filter normalizes lowercase size to uppercase and limits count/length
     .get(`/api/v1/products?size=${elevenSizes}`)
     .expect(400);
   assert.equal(tooManySizesRes.body.code, 'VALIDATION_ERROR');
+});
+
+test('Color filter: "red", "Red", "RED" query all produce normalized colorKey "red", and unmigrated fallback matches', async () => {
+  setupCategoryMocks();
+
+  let capturedFilter = null;
+  Product.countDocuments = async (filter) => {
+    capturedFilter = filter;
+    return 1;
+  };
+  Product.find = (filter) => {
+    capturedFilter = filter;
+    return {
+      sort: () => ({
+        skip: () => ({
+          limit: () => ({
+            lean: async () => [],
+          }),
+        }),
+      }),
+    };
+  };
+
+  for (const casing of ['red', 'Red', 'RED']) {
+    await request(app).get(`/api/v1/products?color=${casing}`).expect(200);
+    const elemMatch = capturedFilter.variants.$elemMatch;
+    assert.ok(elemMatch.$or, `Expected $or for color=${casing}`);
+    assert.deepEqual(elemMatch.$or[0], { colorKey: { $in: ['red'] } });
+  }
+
+  // Verify backward compatibility: variant without colorKey still matches via fallback branch
+  const unmigratedProduct = {
+    variants: [
+      { color: 'Crimson Red', size: 'M', stock: 5 }, // No colorKey
+    ],
+  };
+  await request(app).get('/api/v1/products?color=Crimson%20Red').expect(200);
+  const elemMatch = capturedFilter.variants.$elemMatch;
+  const fallbackRegexes = elemMatch.$or[1].color.$in;
+  const matchesFallback = unmigratedProduct.variants.some((v) =>
+    fallbackRegexes.some((r) => r.test(v.color)),
+  );
+  assert.equal(matchesFallback, true, 'Unmigrated product variant must match via fallback regex');
+});
+
+test('backfill:color-key script: dry run reports counts without writes; confirmed updates variants idempotently', async () => {
+  const originalFind = Product.find;
+  const originalCollectionUpdateOne = Product.collection.updateOne;
+
+  const mockDbProducts = [
+    {
+      _id: 'prod1',
+      title: 'Shirt One',
+      variants: [
+        { color: 'Navy Blue', size: 'M', sku: 'SKU-1' }, // Missing colorKey
+        { color: 'Sky Blue', colorKey: 'sky blue', size: 'L', sku: 'SKU-2' }, // Has colorKey
+      ],
+    },
+    {
+      _id: 'prod2',
+      title: 'Shirt Two',
+      variants: [
+        { color: ' Crimson Red ', colorKey: null, size: 'S', sku: 'SKU-3' }, // Null colorKey & un-trimmed
+      ],
+    },
+  ];
+
+  try {
+    Product.find = () => ({
+      lean: async () => {
+        // Return products matching the missing colorKey query
+        return mockDbProducts.filter((p) =>
+          p.variants.some((v) => !v.colorKey || v.colorKey === null || v.colorKey === ''),
+        );
+      },
+    });
+
+    const writes = [];
+    Product.collection.updateOne = async (filter, update) => {
+      writes.push({ filter, update });
+      // Apply the update to mockDbProducts to simulate real MongoDB persistence
+      const p = mockDbProducts.find((item) => item._id === filter._id);
+      if (p) {
+        p.variants = update.$set.variants;
+      }
+      return { modifiedCount: 1 };
+    };
+
+    // 1. Dry run
+    const dryRunResult = await backfillColorKey({ confirm: false });
+    assert.equal(dryRunResult.dryRun, true);
+    assert.equal(dryRunResult.productsNeedingUpdate, 2);
+    assert.equal(dryRunResult.variantsNeedingUpdate, 2);
+    assert.equal(dryRunResult.updatedProducts, 0);
+    assert.equal(writes.length, 0, 'Dry run must not perform writes');
+
+    // 2. Confirmed run
+    const confirmResult = await backfillColorKey({ confirm: true });
+    assert.equal(confirmResult.dryRun, false);
+    assert.equal(confirmResult.productsNeedingUpdate, 2);
+    assert.equal(confirmResult.updatedProducts, 2);
+    assert.equal(writes.length, 2);
+    assert.equal(mockDbProducts[0].variants[0].colorKey, 'navy blue');
+    assert.equal(mockDbProducts[1].variants[0].colorKey, 'crimson red');
+
+    // 3. Idempotent re-run: nothing needs updating
+    const rerunResult = await backfillColorKey({ confirm: true });
+    assert.equal(rerunResult.productsNeedingUpdate, 0);
+    assert.equal(rerunResult.updatedProducts, 0);
+    assert.equal(writes.length, 2, 'Re-run must perform no additional writes');
+  } finally {
+    Product.find = originalFind;
+    Product.collection.updateOne = originalCollectionUpdateOne;
+  }
 });

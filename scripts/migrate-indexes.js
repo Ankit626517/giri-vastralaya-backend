@@ -11,8 +11,12 @@ import InventoryLog from '../src/models/inventory-log-model.js';
 import logger from '../src/utils/logger.js';
 
 export const migrateIndexes = async (options = {}) => {
-  const isApply = options.apply === true || process.argv.includes('--apply');
+  const rawArgs = process.argv.slice(2);
+  const isApply = options.apply === true || rawArgs.includes('--apply');
 
+  console.log(
+    `[migrate-indexes] Raw CLI args: ${JSON.stringify(rawArgs)} | Mode: ${isApply ? 'APPLY' : 'DRY RUN'}`,
+  );
   console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
   console.log(`🔄 SCHEMA INDEXES MIGRATION (MODE: ${isApply ? 'APPLY' : 'DRY RUN'})`);
   console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n');
@@ -85,6 +89,18 @@ export const migrateIndexes = async (options = {}) => {
 
   for (const { name, model } of models) {
     console.log(`🔄 Syncing indexes for collection: ${model.collection.name} (${name})...`);
+    // Ensure new indexes are created before obsolete ones are dropped
+    const diff = await model.diffIndexes().catch(() => ({ toDrop: [], toCreate: [] }));
+    if (diff.toCreate && diff.toCreate.length > 0) {
+      console.log(`   ➕ Step 1: Creating ${diff.toCreate.length} new index(es)...`);
+      await model.createIndexes();
+    }
+    if (diff.toDrop && diff.toDrop.length > 0) {
+      console.log(`   🗑️  Step 2: Dropping ${diff.toDrop.length} obsolete index(es)...`);
+      for (const idxName of diff.toDrop) {
+        await model.collection.dropIndex(idxName);
+      }
+    }
     await model.syncIndexes();
     const activeIndexes = await model.collection.indexes().catch(() => []);
     results[name] = activeIndexes;

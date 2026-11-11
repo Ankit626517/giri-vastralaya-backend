@@ -42,6 +42,16 @@ const variantSchema = new Schema(
       trim: true,
       maxlength: 50,
     },
+    colorKey: {
+      type: String,
+      required: true,
+      trim: true,
+      lowercase: true,
+      maxlength: 50,
+      default: function () {
+        return this.color ? this.color.trim().toLowerCase() : undefined;
+      },
+    },
     colorHex: {
       type: String,
       trim: true,
@@ -87,6 +97,13 @@ const variantSchema = new Schema(
   },
   { _id: true },
 );
+
+variantSchema.pre('validate', function (next) {
+  if (this.color) {
+    this.colorKey = this.color.trim().toLowerCase();
+  }
+  next();
+});
 
 const sizeChartItemSchema = new Schema(
   {
@@ -337,7 +354,7 @@ productSchema.index({
   isActive: 1,
   isDeleted: 1,
   'variants.size': 1,
-  'variants.color': 1,
+  'variants.colorKey': 1,
 });
 productSchema.index(
   { title: 'text', tags: 'text', description: 'text' },

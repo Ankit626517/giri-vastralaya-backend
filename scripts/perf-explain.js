@@ -43,7 +43,8 @@ export const runPerfExplain = async () => {
     .asPromise();
 
   // Compile models on the temporary connection
-  const TempProduct = conn.model('Product', Product.schema);
+  const benchmarkProductSchema = Product.schema.clone();
+  const TempProduct = conn.model('Product', benchmarkProductSchema);
   const TempCategory = conn.model('Category', Category.schema);
   const TempInventoryLog = conn.model('InventoryLog', InventoryLog.schema);
   const TempUser = conn.model('User', User.schema);
@@ -52,6 +53,15 @@ export const runPerfExplain = async () => {
   try {
     console.log('\n📦 Step 1: Building schema indexes on temporary database...');
     await TempProduct.syncIndexes();
+    // Ensure both legacy color index and new colorKey index exist for 7a vs 7b comparison
+    await TempProduct.collection.createIndex(
+      { isActive: 1, isDeleted: 1, 'variants.size': 1, 'variants.color': 1 },
+      { name: 'isActive_1_isDeleted_1_variants.size_1_variants.color_1' },
+    );
+    await TempProduct.collection.createIndex(
+      { isActive: 1, isDeleted: 1, 'variants.size': 1, 'variants.colorKey': 1 },
+      { name: 'isActive_1_isDeleted_1_variants.size_1_variants.colorKey_1' },
+    );
     await TempCategory.syncIndexes();
     await TempInventoryLog.syncIndexes();
     await TempUser.syncIndexes();
@@ -86,6 +96,7 @@ export const runPerfExplain = async () => {
     const colors = ['Sky Blue', 'Olive Green', 'Jet Black', 'Crimson Red', 'Pure White'];
     const fabrics = ['Cotton', 'Linen', 'Silk', 'Denim', 'Rayon'];
 
+    const KNOWN_SAMPLE_SLUG = 'synthetic-benchmark-known-slug';
     const sampleSku = 'SEED-PERF-00100-M';
     let sampleProductId = null;
 
@@ -94,16 +105,26 @@ export const runPerfExplain = async () => {
       for (let i = 0; i < BATCH_SIZE; i += 1) {
         const index = batch * BATCH_SIZE + i;
         const gender = genders[index % genders.length];
-        const color = colors[index % colors.length];
-        const size = sizes[index % sizes.length];
+
+        // Ensure at least 300 products have size M and color Red for representative benchmark metrics
+        const isMatchedSizeColor = index < 300;
+        const size = isMatchedSizeColor ? 'M' : sizes[index % sizes.length];
+        const color = isMatchedSizeColor ? 'Red' : colors[index % colors.length];
+        const colorKey = color.toLowerCase();
+
         const fabric = fabrics[index % fabrics.length];
         const basePrice = 50000 + (index % 50) * 10000;
         const discountPrice = index % 3 === 0 ? basePrice - 10000 : null;
         const minPrice = discountPrice || basePrice;
 
+        const isKnownSlug = index === 100;
+        const slug = isKnownSlug
+          ? KNOWN_SAMPLE_SLUG
+          : `synthetic-${fabric.toLowerCase()}-${gender}-shirt-${index}`;
+
         docs.push({
           title: `Synthetic ${fabric} ${gender === 'men' ? 'Shirt' : 'Saree'} ${index}`,
-          slug: `synthetic-${fabric.toLowerCase()}-${gender}-shirt-${index}`,
+          slug,
           category: testCat._id,
           gender,
           fabric,
@@ -120,6 +141,7 @@ export const runPerfExplain = async () => {
               sku: `SEED-PERF-${index.toString().padStart(5, '0')}-${size}`,
               size,
               color,
+              colorKey,
               stock: (index % 100) + 1,
             },
           ],
@@ -127,8 +149,8 @@ export const runPerfExplain = async () => {
             count: index % 300,
             average: 1.0 + (index % 40) / 10,
           },
-          isActive: index % 20 !== 0, // 95% active
-          isDeleted: index % 50 === 0, // 2% deleted
+          isActive: isKnownSlug ? true : index % 20 !== 0, // 95% active (known slug guaranteed active)
+          isDeleted: isKnownSlug ? false : index % 50 === 0, // 2% deleted (known slug guaranteed not deleted)
           createdAt: new Date(Date.now() - (index % 90) * 86400000),
         });
       }
@@ -211,13 +233,26 @@ export const runPerfExplain = async () => {
             .explain('executionStats'),
       },
       {
-        name: '7. Size plus color filter (multikey $elemMatch)',
+        name: '7a. Size M + Color Red (multikey index with regex /^Red$/i, hint isActive_1_isDeleted_1_variants.size_1_variants.color_1)',
         queryFn: () =>
           TempProduct.find({
-            variants: { $elemMatch: { size: 'M', color: 'Sky Blue' } },
+            variants: { $elemMatch: { size: 'M', color: /^Red$/i } },
             isActive: true,
             isDeleted: false,
           })
+            .hint('isActive_1_isDeleted_1_variants.size_1_variants.color_1')
+            .limit(20)
+            .explain('executionStats'),
+      },
+      {
+        name: '7b. Size M + ColorKey red (multikey index with exact match, hint isActive_1_isDeleted_1_variants.size_1_variants.colorKey_1)',
+        queryFn: () =>
+          TempProduct.find({
+            variants: { $elemMatch: { size: 'M', colorKey: 'red' } },
+            isActive: true,
+            isDeleted: false,
+          })
+            .hint('isActive_1_isDeleted_1_variants.size_1_variants.colorKey_1')
             .limit(20)
             .explain('executionStats'),
       },
@@ -233,10 +268,10 @@ export const runPerfExplain = async () => {
             .explain('executionStats'),
       },
       {
-        name: '9. Product by slug',
+        name: '9. Product by slug (known sample slug)',
         queryFn: () =>
           TempProduct.findOne({
-            slug: 'synthetic-cotton-men-shirt-100',
+            slug: KNOWN_SAMPLE_SLUG,
             isDeleted: false,
           }).explain('executionStats'),
       },

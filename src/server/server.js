@@ -60,10 +60,13 @@ export const startServer = async () => {
   const port = getPort();
 
   const server = app.listen(port, () => {
-    logger.info(
-      `Server started successfully on port ${port} (env: ${process.env.NODE_ENV || 'development'})`,
-    );
+    const env = process.env.NODE_ENV || 'development';
+    logger.info(`Server started successfully on port ${port} (env: ${env})`);
     logger.info(`Server URL: http://localhost:${port}`);
+    if (process.env.NODE_ENV !== 'production') {
+      // eslint-disable-next-line no-console
+      console.log(`Server running on port ${port} (env: ${env}) - MongoDB connected`);
+    }
   });
 
   const handleShutdown = createGracefulShutdownHandler(server);

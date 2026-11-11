@@ -11,6 +11,8 @@
     "doc": "docs"
   },
   "scripts": {
+    "backfill:color-key": "node scripts/backfill-color-key.js",
+    "backfill:color-key:confirm": "node scripts/backfill-color-key.js --confirm",
     "backfill:effective-price": "node scripts/backfill-effective-price.js",
     "dev": "node --watch src/server/server.js",
     "format": "prettier --write src scripts tests eslint.config.js package.json",
@@ -19,13 +21,16 @@
     "lint:fix": "eslint . --fix",
     "audit:indexes": "node scripts/audit-indexes.js",
     "migrate:indexes": "node scripts/migrate-indexes.js",
+    "migrate:indexes:apply": "node scripts/migrate-indexes.js --apply",
     "perf:explain": "node scripts/perf-explain.js",
     "seed:admin": "node scripts/seed-admin.js",
     "seed:categories": "node scripts/seed-categories.js",
     "seed:products": "node scripts/seed-products.js",
+    "seed:products:confirm": "node scripts/seed-products.js --confirm",
     "seed:products:clean": "node scripts/seed-products.js --clean",
+    "seed:products:clean:confirm": "node scripts/seed-products.js --clean --confirm",
     "start": "node src/server/server.js",
-    "test": "node --import ./tests/setup.js --test \"tests/**/*.test.js\""
+    "test": "node --import ./tests/setup.js --test --test-concurrency=4 \"tests/**/*.test.js\""
   },
   "keywords": [],
   "author": "",

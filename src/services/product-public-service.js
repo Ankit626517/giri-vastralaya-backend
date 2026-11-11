@@ -61,9 +61,15 @@ export const listProductsPublic = async ({
     variantCriteria.size = { $in: size };
   }
   if (color && color.length > 0) {
-    variantCriteria.color = {
-      $in: color.map((c) => new RegExp(`^${c.replace(/[-/\\^$*+?.()|[\]{}]/g, '\\$&')}$`, 'i')),
-    };
+    const normalizedColors = color.map((c) => c.trim().toLowerCase());
+    const regexes = color.map(
+      (c) => new RegExp(`^${c.replace(/[-/\\^$*+?.()|[\]{}]/g, '\\$&')}$`, 'i'),
+    );
+    variantCriteria.$or = [
+      { colorKey: { $in: normalizedColors } },
+      { colorKey: { $exists: false }, color: { $in: regexes } },
+      { colorKey: null, color: { $in: regexes } },
+    ];
   }
   if (inStock === true) {
     variantCriteria.stock = { $gt: 0 };

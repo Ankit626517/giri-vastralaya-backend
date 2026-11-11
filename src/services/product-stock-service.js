@@ -300,6 +300,7 @@ export const applyProductVariantStockUpdate = async (params) => {
         _id: existing._id,
         color: incoming.color,
         colorHex: incoming.colorHex ?? null,
+        colorKey: incoming.color.trim().toLowerCase(),
         size: incoming.size,
         sku: incoming.sku,
         stock: existing.stock, // Preserve existing stock
@@ -312,6 +313,7 @@ export const applyProductVariantStockUpdate = async (params) => {
       mergedVariants.push({
         color: incoming.color,
         colorHex: incoming.colorHex ?? null,
+        colorKey: incoming.color.trim().toLowerCase(),
         size: incoming.size,
         sku: incoming.sku,
         stock: incoming.stock ?? 0,

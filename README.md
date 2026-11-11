@@ -34,6 +34,19 @@ A set of instruction files to give your AI coding agent so it builds the backend
 | `POST` | `/api/v1/auth/register` | Creates a customer account. |
 | `POST` | `/api/v1/auth/login` | Validates credentials and returns an access token. |
 
+## Maintenance & Utility Scripts (PowerShell & Cross-Platform Notes)
+
+In Windows PowerShell, npm argument forwarding syntax (`npm run <script> -- --flag`) can be stripped or swallowed by the shell parser, running the script in default dry-run mode. To ensure execution flags reach scripts reliably across all environments, use either the dedicated npm scripts or direct `node` invocation:
+
+| Operation | Dry Run / Safe Default | Dedicated npm Script (Recommended) | Direct Node Command |
+|---|---|---|---|
+| Schema index migrations | `npm run migrate:indexes` | `npm run migrate:indexes:apply` | `node scripts/migrate-indexes.js --apply` |
+| Variant colorKey backfill | `npm run backfill:color-key` | `npm run backfill:color-key:confirm` | `node scripts/backfill-color-key.js --confirm` |
+| Product catalog seed | `npm run seed:products` | `npm run seed:products:confirm` | `node scripts/seed-products.js --confirm` |
+| Product seed cleanup | `npm run seed:products:clean` | `npm run seed:products:clean:confirm` | `node scripts/seed-products.js --clean --confirm` |
+| Index explain benchmark | `npm run perf:explain` | `npm run perf:explain` | `node scripts/perf-explain.js` |
+
+
 ## First Prompt To Give The Agent
 
 Copy this as your first message:
