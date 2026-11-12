@@ -114,7 +114,7 @@ export const auditIndexes = async () => {
       name: '7. Size plus color filter (multikey $elemMatch)',
       queryFn: () =>
         Product.find({
-          variants: { $elemMatch: { size: 'M', colorKey: 'black' } },
+          variants: { $elemMatch: { size: 'M', colorKey: 'navy blue' } },
           isActive: true,
           isDeleted: false,
         }).explain('executionStats'),

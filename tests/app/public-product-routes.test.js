@@ -204,9 +204,7 @@ test('Same-variant filter ($elemMatch): Red in L and Blue in M must NOT match si
   assert.deepEqual(capturedFilter.variants.$elemMatch.stock, { $gt: 0 });
 
   const elemMatch = capturedFilter.variants.$elemMatch;
-  assert.ok(elemMatch.$or);
-  assert.deepEqual(elemMatch.$or[0].colorKey, { $in: ['red'] });
-  assert.ok(elemMatch.$or[1].color.$in.some((r) => r.test('Red')));
+  assert.deepEqual(elemMatch.colorKey, { $in: ['red'] });
 
   // Simulate MongoDB $elemMatch logic in JS to prove product with Red(L) and Blue(M) fails
   const product = {
@@ -219,9 +217,7 @@ test('Same-variant filter ($elemMatch): Red in L and Blue in M must NOT match si
   const matches = product.variants.some((v) => {
     const sizeOk = !elemMatch.size || elemMatch.size.$in.includes(v.size);
     const colorOk =
-      !elemMatch.$or ||
-      (v.colorKey && elemMatch.$or[0].colorKey.$in.includes(v.colorKey)) ||
-      (!v.colorKey && elemMatch.$or[1].color.$in.some((regex) => regex.test(v.color)));
+      !elemMatch.colorKey || (v.colorKey && elemMatch.colorKey.$in.includes(v.colorKey));
     const stockOk = !elemMatch.stock || v.stock > 0;
     return sizeOk && colorOk && stockOk;
   });
@@ -524,7 +520,7 @@ test('Unmigrated products without minEffectivePrice do not silently disappear', 
   assert.ok(filterString.includes('basePrice'));
 });
 
-test('Color filter escapes hostile regex values, anchors (^...$), and limits count/length', async () => {
+test('Color filter treats hostile regex values and wildcards as literal colorKey strings, and limits count/length', async () => {
   setupCategoryMocks();
 
   let capturedFilter = null;
@@ -545,30 +541,11 @@ test('Color filter escapes hostile regex values, anchors (^...$), and limits cou
     };
   };
 
-  // 1. Hostile regex value (a+)+$ and wildcard .*
+  // 1. Hostile regex value (a+)+$ and wildcard .*: queried as literal colorKey without regex evaluation (prevents ReDoS)
   await request(app).get('/api/v1/products?color=%28a%2B%29%2B%24,.*').expect(200);
 
   const elemMatch = capturedFilter.variants.$elemMatch;
-  assert.ok(elemMatch.$or);
-  assert.deepEqual(elemMatch.$or[0].colorKey, { $in: ['(a+)+$', '.*'] });
-
-  const regexes = elemMatch.$or[1].color.$in;
-  assert.equal(regexes.length, 2);
-
-  // Verify regexes are anchored and safely escaped
-  const hostileRegex = regexes[0];
-  const wildcardRegex = regexes[1];
-
-  assert.equal(hostileRegex.source, '^\\(a\\+\\)\\+\\$$');
-  assert.equal(wildcardRegex.source, '^\\.\\*$');
-
-  // Verify hostile value only matches literal '(a+)+$' and does not match regular colors or cause ReDoS
-  assert.equal(hostileRegex.test('aaaaaaaaaaaaaaaaaaaaaaaa!'), false);
-  assert.equal(hostileRegex.test('(a+)+$'), true);
-
-  // Verify .* only matches literal '.*' and does not match arbitrary colors
-  assert.equal(wildcardRegex.test('Red'), false);
-  assert.equal(wildcardRegex.test('.*'), true);
+  assert.deepEqual(elemMatch.colorKey, { $in: ['(a+)+$', '.*'] });
 
   // 2. Reject color exceeding 30 characters
   const longColorRes = await request(app)
@@ -625,7 +602,7 @@ test('Size filter normalizes lowercase size to uppercase and limits count/length
   assert.equal(tooManySizesRes.body.code, 'VALIDATION_ERROR');
 });
 
-test('Color filter: "red", "Red", "RED" query all produce normalized colorKey "red", and unmigrated fallback matches', async () => {
+test('Color filter: case-insensitive query matches indexed colorKey exactly; variants without colorKey are no longer matched after backfill', async () => {
   setupCategoryMocks();
 
   let capturedFilter = null;
@@ -646,26 +623,43 @@ test('Color filter: "red", "Red", "RED" query all produce normalized colorKey "r
     };
   };
 
+  // Case-insensitive normalization: "red", "Red", "RED" all query exact indexed colorKey: "red"
   for (const casing of ['red', 'Red', 'RED']) {
     await request(app).get(`/api/v1/products?color=${casing}`).expect(200);
     const elemMatch = capturedFilter.variants.$elemMatch;
-    assert.ok(elemMatch.$or, `Expected $or for color=${casing}`);
-    assert.deepEqual(elemMatch.$or[0], { colorKey: { $in: ['red'] } });
+    assert.deepEqual(elemMatch.colorKey, { $in: ['red'] });
   }
 
-  // Verify backward compatibility: variant without colorKey still matches via fallback branch
+  // Intended post-backfill behavior: variant without colorKey is NO LONGER matched by the color filter
+  await request(app).get('/api/v1/products?color=Crimson%20Red').expect(200);
+  const elemMatch = capturedFilter.variants.$elemMatch;
+  assert.deepEqual(elemMatch.colorKey, { $in: ['crimson red'] });
+
   const unmigratedProduct = {
     variants: [
       { color: 'Crimson Red', size: 'M', stock: 5 }, // No colorKey
     ],
   };
-  await request(app).get('/api/v1/products?color=Crimson%20Red').expect(200);
-  const elemMatch = capturedFilter.variants.$elemMatch;
-  const fallbackRegexes = elemMatch.$or[1].color.$in;
-  const matchesFallback = unmigratedProduct.variants.some((v) =>
-    fallbackRegexes.some((r) => r.test(v.color)),
+  const matchesUnmigrated = unmigratedProduct.variants.some((v) =>
+    v.colorKey ? elemMatch.colorKey.$in.includes(v.colorKey) : false,
   );
-  assert.equal(matchesFallback, true, 'Unmigrated product variant must match via fallback regex');
+  assert.equal(
+    matchesUnmigrated,
+    false,
+    'Unmigrated variant without colorKey must NOT match post-backfill exact colorKey query',
+  );
+
+  const backfilledProduct = {
+    variants: [{ color: 'Crimson Red', colorKey: 'crimson red', size: 'M', stock: 5 }],
+  };
+  const matchesBackfilled = backfilledProduct.variants.some((v) =>
+    v.colorKey ? elemMatch.colorKey.$in.includes(v.colorKey) : false,
+  );
+  assert.equal(
+    matchesBackfilled,
+    true,
+    'Backfilled variant with colorKey must match post-backfill exact colorKey query',
+  );
 });
 
 test('backfill:color-key script: dry run reports counts without writes; confirmed updates variants idempotently', async () => {

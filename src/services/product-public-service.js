@@ -1,5 +1,5 @@
 import Product from '../models/product-model.js';
-import { getActiveCategoryBranchIds } from './category-service.js';
+import { getActiveCategoryBranchIds } from './category-tree-service.js';
 import { mapProductListingCard } from './product-shared-helper.js';
 
 export const listProductsPublic = async ({
@@ -62,14 +62,7 @@ export const listProductsPublic = async ({
   }
   if (color && color.length > 0) {
     const normalizedColors = color.map((c) => c.trim().toLowerCase());
-    const regexes = color.map(
-      (c) => new RegExp(`^${c.replace(/[-/\\^$*+?.()|[\]{}]/g, '\\$&')}$`, 'i'),
-    );
-    variantCriteria.$or = [
-      { colorKey: { $in: normalizedColors } },
-      { colorKey: { $exists: false }, color: { $in: regexes } },
-      { colorKey: null, color: { $in: regexes } },
-    ];
+    variantCriteria.colorKey = { $in: normalizedColors };
   }
   if (inStock === true) {
     variantCriteria.stock = { $gt: 0 };

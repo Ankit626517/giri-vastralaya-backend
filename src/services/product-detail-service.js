@@ -3,7 +3,10 @@ import ProcessedImage from '../models/processed-image-model.js';
 import { AppError } from '../utils/app-error.js';
 import { deriveProductImageVariants } from '../utils/product-image-helper.js';
 import { getPublicUrl } from './s3-service.js';
-import { getActiveCategoryBranchIds, getActiveCategoryBreadcrumbs } from './category-service.js';
+import {
+  getActiveCategoryBranchIds,
+  getActiveCategoryBreadcrumbs,
+} from './category-tree-service.js';
 import { PRODUCT_LOW_STOCK_THRESHOLD } from '../constants/product-constants.js';
 import { mapProductListingCard } from './product-shared-helper.js';
 

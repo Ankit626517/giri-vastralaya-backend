@@ -2,7 +2,7 @@ import 'dotenv/config';
 
 import { connectDatabase, disconnectDatabase } from '../src/config/database.js';
 import Category from '../src/models/category-model.js';
-import { createCategory } from '../src/services/category-service.js';
+import { createCategory } from '../src/services/category-admin-service.js';
 import logger from '../src/utils/logger.js';
 
 export const DEFAULT_CATEGORY_TREE = [
@@ -169,10 +169,7 @@ export const seedCategories = async (tree = DEFAULT_CATEGORY_TREE, options = {})
 const run = async () => {
   try {
     await connectDatabase();
-    const result = await seedCategories();
-    console.log(
-      `✅ Categories seed complete: ${result.createdCount} created, ${result.existingCount} already existed.`,
-    );
+    await seedCategories();
     await disconnectDatabase();
     process.exit(0);
   } catch (error) {

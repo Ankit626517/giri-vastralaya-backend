@@ -1,5 +1,5 @@
 import Product from '../models/product-model.js';
-import { getActiveTopLevelCategoriesWithSubtreeIds } from './category-service.js';
+import { getActiveTopLevelCategoriesWithSubtreeIds } from './category-tree-service.js';
 import { getPublicUrl } from './s3-service.js';
 import { mapProductListingCard } from './product-shared-helper.js';
 
