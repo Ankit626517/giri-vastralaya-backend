@@ -18,6 +18,9 @@ pnpm-debug.log*
 coverage/
 dist/
 build/
+.nyc_output/
+tmp/
+.temp/
 
 # Local editor and operating-system files
 .DS_Store
