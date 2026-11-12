@@ -27,3 +27,5 @@ Thumbs.db
 
 # Audit and temporary report files
 AUDIT-REPORT.md
+perf-output.txt
+*-output.txt
