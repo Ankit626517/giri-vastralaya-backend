@@ -180,6 +180,7 @@ test('admin seed script is idempotent and creates or promotes admin safely', asy
   const result1 = await seedAdmin({
     email: 'new.admin@example.test',
     password: 'SecureAdminPass123!',
+    confirm: true,
   });
 
   assert.equal(result1.created, true);
@@ -199,6 +200,7 @@ test('admin seed script is idempotent and creates or promotes admin safely', asy
   const result2 = await seedAdmin({
     email: 'new.admin@example.test',
     password: 'SecureAdminPass123!',
+    confirm: true,
   });
 
   assert.equal(result2.created, false);
@@ -219,6 +221,7 @@ test('admin seed script is idempotent and creates or promotes admin safely', asy
   const result3 = await seedAdmin({
     email: 'existing.cust@example.test',
     password: 'SecureAdminPass123!',
+    confirm: true,
   });
 
   assert.equal(result3.created, false);
@@ -226,6 +229,147 @@ test('admin seed script is idempotent and creates or promotes admin safely', asy
   assert.equal(customerUser.role, 'admin');
   assert.equal(customerUser.emailVerified, true);
   assert.equal(savedAdmin, true);
+});
+
+test('seedAdmin dry-run defaults: reports what it WOULD do without writing to MongoDB', async () => {
+  let created = false;
+  let saved = false;
+
+  User.create = async () => {
+    created = true;
+    return {};
+  };
+
+  // 1. Dry run when no user exists -> reports would create without calling User.create
+  User.findOne = async () => null;
+  const dryCreate = await seedAdmin({
+    email: 'dry.create@example.test',
+    password: 'ValidSeedPassword123!',
+    // confirm is omitted -> defaults to dry run
+  });
+  assert.equal(dryCreate.dryRun, true);
+  assert.equal(dryCreate.action, 'create');
+  assert.equal(dryCreate.created, false);
+  assert.equal(created, false, 'User.create must not be called during dry run');
+
+  // 2. Dry run when customer exists -> reports would promote without calling user.save
+  const existingCustomer = {
+    _id: 'cust-dry-1',
+    email: 'dry.promote@example.test',
+    role: 'user',
+    save: async () => {
+      saved = true;
+    },
+  };
+  User.findOne = async () => existingCustomer;
+  const dryPromote = await seedAdmin({
+    email: 'dry.promote@example.test',
+    // confirm omitted
+  });
+  assert.equal(dryPromote.dryRun, true);
+  assert.equal(dryPromote.action, 'promote');
+  assert.equal(dryPromote.updated, false);
+  assert.equal(saved, false, 'user.save must not be called during dry run');
+  assert.equal(existingCustomer.role, 'user', 'Role must remain unchanged in dry run');
+
+  // 3. Dry run when admin already exists -> reports would change nothing
+  const existingAdmin = {
+    _id: 'admin-dry-1',
+    email: 'dry.admin@example.test',
+    role: 'admin',
+  };
+  User.findOne = async () => existingAdmin;
+  const dryNone = await seedAdmin({
+    email: 'dry.admin@example.test',
+  });
+  assert.equal(dryNone.dryRun, true);
+  assert.equal(dryNone.action, 'none');
+  assert.equal(dryNone.created, false);
+});
+
+test('seedAdmin refuses to create new admin if ADMIN_SEED_PASSWORD is missing or weak (< 12 chars)', async () => {
+  User.findOne = async () => null;
+
+  const originalEnvPass = process.env.ADMIN_SEED_PASSWORD;
+  delete process.env.ADMIN_SEED_PASSWORD;
+
+  try {
+    // 1. Missing password
+    await assert.rejects(
+      () =>
+        seedAdmin({
+          email: 'new.admin@example.test',
+          password: '',
+        }),
+      /ADMIN_SEED_PASSWORD is required to create a new admin user/,
+    );
+
+    // 2. Weak password (< 12 characters)
+    await assert.rejects(
+      () =>
+        seedAdmin({
+          email: 'new.admin@example.test',
+          password: 'Short123!', // 9 characters
+        }),
+      /ADMIN_SEED_PASSWORD must be at least 12 characters long/,
+    );
+
+    // 3. Exactly 11 characters -> still rejected
+    await assert.rejects(
+      () =>
+        seedAdmin({
+          email: 'new.admin@example.test',
+          password: 'ElevenChars', // 11 characters
+        }),
+      /ADMIN_SEED_PASSWORD must be at least 12 characters long/,
+    );
+  } finally {
+    if (originalEnvPass) {
+      process.env.ADMIN_SEED_PASSWORD = originalEnvPass;
+    }
+  }
+});
+
+test('seedAdmin promoting existing user never touches password and requires no seed password', async () => {
+  const originalUserPasswordHash = '$2b$12$OriginalExistingCustomerPasswordHash12345';
+  let saved = false;
+
+  const existingCustomer = {
+    _id: 'cust-to-promote-123',
+    email: 'customer@example.test',
+    password: originalUserPasswordHash,
+    role: 'user',
+    emailVerified: false,
+    save: async () => {
+      saved = true;
+    },
+  };
+
+  User.findOne = async () => existingCustomer;
+
+  // Promoting without passing any password option or env password
+  const originalEnvPass = process.env.ADMIN_SEED_PASSWORD;
+  delete process.env.ADMIN_SEED_PASSWORD;
+
+  try {
+    const result = await seedAdmin({
+      email: 'customer@example.test',
+      confirm: true,
+    });
+
+    assert.equal(result.dryRun, false);
+    assert.equal(result.created, false);
+    assert.equal(result.updated, true);
+    assert.equal(existingCustomer.role, 'admin');
+    assert.equal(existingCustomer.emailVerified, true);
+    assert.equal(saved, true);
+    // Crucial security assertion: existing password was never modified or cleared
+    assert.equal(existingCustomer.password, originalUserPasswordHash);
+  } finally {
+    if (originalEnvPass) {
+      process.env.ADMIN_SEED_PASSWORD = originalEnvPass;
+    }
+  }
 });
 
 test('PATCH /api/v1/users/me rejects avatarKey (moved to dedicated avatar endpoints)', async () => {

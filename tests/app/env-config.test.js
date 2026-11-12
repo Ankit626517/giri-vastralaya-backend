@@ -8,6 +8,7 @@ const {
   getAwsRegion,
   getAwsSecretAccessKey,
   getBcryptRounds,
+  getRefreshTokenReuseGraceWindowMs,
   getStoreName,
   validateRequiredEnv,
 } = await import('../../src/config/env.js');
@@ -157,6 +158,81 @@ test('getBcryptRounds defaults to 12 and validateRequiredEnv fails in production
     assert.throws(
       () => validateRequiredEnv(),
       /Production security violation: BCRYPT_ROUNDS must be at least 12/,
+    );
+  } finally {
+    process.env = originalEnv;
+  }
+});
+
+test('getRefreshTokenReuseGraceWindowMs defaults to 15000 and validateRequiredEnv validates range 0-120000', () => {
+  const originalEnv = { ...process.env };
+  try {
+    // 1. Default fallback when unset
+    delete process.env.REFRESH_TOKEN_REUSE_GRACE_WINDOW_MS;
+    assert.equal(getRefreshTokenReuseGraceWindowMs(), 15000);
+
+    // 2. Custom valid integer in range
+    process.env.REFRESH_TOKEN_REUSE_GRACE_WINDOW_MS = '30000';
+    assert.equal(getRefreshTokenReuseGraceWindowMs(), 30000);
+
+    // 3. Lower bound (0 ms)
+    process.env.REFRESH_TOKEN_REUSE_GRACE_WINDOW_MS = '0';
+    assert.equal(getRefreshTokenReuseGraceWindowMs(), 0);
+
+    // 4. Upper bound (120000 ms)
+    process.env.REFRESH_TOKEN_REUSE_GRACE_WINDOW_MS = '120000';
+    assert.equal(getRefreshTokenReuseGraceWindowMs(), 120000);
+
+    // 5. Invalid: negative number
+    process.env.REFRESH_TOKEN_REUSE_GRACE_WINDOW_MS = '-1';
+    assert.throws(
+      () => getRefreshTokenReuseGraceWindowMs(),
+      /REFRESH_TOKEN_REUSE_GRACE_WINDOW_MS must be an integer between 0 and 120000/,
+    );
+
+    // 6. Invalid: exceeds 120000
+    process.env.REFRESH_TOKEN_REUSE_GRACE_WINDOW_MS = '120001';
+    assert.throws(
+      () => getRefreshTokenReuseGraceWindowMs(),
+      /REFRESH_TOKEN_REUSE_GRACE_WINDOW_MS must be an integer between 0 and 120000/,
+    );
+
+    // 7. Invalid: non-integer
+    process.env.REFRESH_TOKEN_REUSE_GRACE_WINDOW_MS = 'not-a-number';
+    assert.throws(
+      () => getRefreshTokenReuseGraceWindowMs(),
+      /REFRESH_TOKEN_REUSE_GRACE_WINDOW_MS must be an integer between 0 and 120000/,
+    );
+
+    // 8. Fails startup in production if invalid
+    process.env.NODE_ENV = 'production';
+    process.env.BCRYPT_ROUNDS = '12';
+    process.env.REFRESH_TOKEN_REUSE_GRACE_WINDOW_MS = '999999';
+    process.env.MONGODB_URI = 'mongodb://localhost:27017/prod';
+    process.env.PORT = '5000';
+    process.env.JWT_ACCESS_SECRET = 'secret1';
+    process.env.JWT_ACCESS_EXPIRES_IN = '15m';
+    process.env.JWT_REFRESH_SECRET = 'secret2';
+    process.env.JWT_REFRESH_EXPIRES_IN = '7d';
+    process.env.CLIENT_URL = 'https://client.example.test';
+    process.env.ADMIN_URL = 'https://admin.example.test';
+    process.env.EMAIL_HOST = 'smtp.example.test';
+    process.env.EMAIL_PORT = '587';
+    process.env.EMAIL_USERNAME = 'user';
+    process.env.EMAIL_PASSWORD = 'password';
+    process.env.EMAIL_FROM = 'noreply@example.test';
+    process.env.STORE_NAME = 'Store';
+    process.env.GOOGLE_CLIENT_ID = 'google';
+    process.env.AWS_REGION = 'ap-south-1';
+    process.env.AWS_S3_PUBLIC_BUCKET = 'pub';
+    process.env.AWS_S3_PRIVATE_BUCKET = 'priv';
+    process.env.AWS_ACCESS_KEY_ID = 'id';
+    process.env.AWS_SECRET_ACCESS_KEY = 'secret';
+    process.env.CLOUDFRONT_DOMAIN = 'domain';
+
+    assert.throws(
+      () => validateRequiredEnv(),
+      /REFRESH_TOKEN_REUSE_GRACE_WINDOW_MS must be an integer between 0 and 120000/,
     );
   } finally {
     process.env = originalEnv;

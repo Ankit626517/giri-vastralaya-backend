@@ -49,15 +49,22 @@ export const refresh = async (request, response) => {
     throw new AppError('Refresh token is required', 401, 'REFRESH_TOKEN_REQUIRED');
   }
 
-  const session = await refreshUserSession({ refreshToken, deviceInfo: getDeviceInfo(request) });
+  try {
+    const session = await refreshUserSession({ refreshToken, deviceInfo: getDeviceInfo(request) });
 
-  setRefreshTokenCookie(response, session.refreshToken);
+    setRefreshTokenCookie(response, session.refreshToken);
 
-  response.status(200).json({
-    success: true,
-    message: 'Access token refreshed',
-    data: { accessToken: session.accessToken },
-  });
+    response.status(200).json({
+      success: true,
+      message: 'Access token refreshed',
+      data: { accessToken: session.accessToken },
+    });
+  } catch (error) {
+    if (error?.code === 'TOKEN_REUSE_DETECTED') {
+      clearRefreshTokenCookie(response);
+    }
+    throw error;
+  }
 };
 
 export const logout = async (request, response) => {

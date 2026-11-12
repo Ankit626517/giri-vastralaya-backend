@@ -11,6 +11,7 @@ process.env.RATE_LIMIT_MAX_REQUESTS = '10';
 process.env.RATE_LIMIT_WINDOW_MS = '60000';
 
 const { default: app } = await import('../../src/app/app.js');
+const { getLogDirectory } = await import('../../src/utils/logger.js');
 
 test('GET /api/v1/health returns the standard success response', async () => {
   const healthResponse = await request(app).get('/api/v1/health').expect(200);
@@ -87,5 +88,5 @@ test('request logging writes the combined log file', async () => {
   await request(app).get('/api/v1/health');
   await new Promise((resolve) => setTimeout(resolve, 50));
 
-  await access(path.resolve('logs', 'combined.log'));
+  await access(path.join(getLogDirectory(), 'combined.log'));
 });

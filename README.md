@@ -38,13 +38,17 @@ A set of instruction files to give your AI coding agent so it builds the backend
 
 In Windows PowerShell, npm argument forwarding syntax (`npm run <script> -- --flag`) can be stripped or swallowed by the shell parser, running the script in default dry-run mode. To ensure execution flags reach scripts reliably across all environments, use either the dedicated npm scripts or direct `node` invocation:
 
-| Operation | Dry Run / Safe Default | Dedicated npm Script (Recommended) | Direct Node Command |
+| Operation | Default Mode / Safe Command | Dedicated Execution Script (Recommended) | Direct Node Command |
 |---|---|---|---|
-| Schema index migrations | `npm run migrate:indexes` | `npm run migrate:indexes:apply` | `node scripts/migrate-indexes.js --apply` |
-| Variant colorKey backfill | `npm run backfill:color-key` | `npm run backfill:color-key:confirm` | `node scripts/backfill-color-key.js --confirm` |
-| Product catalog seed | `npm run seed:products` | `npm run seed:products:confirm` | `node scripts/seed-products.js --confirm` |
-| Product seed cleanup | `npm run seed:products:clean` | `npm run seed:products:clean:confirm` | `node scripts/seed-products.js --clean --confirm` |
-| Index explain benchmark | `npm run perf:explain` | `npm run perf:explain` | `node scripts/perf-explain.js` |
+| Schema index migrations | `npm run migrate:indexes` (Dry Run) | `npm run migrate:indexes:apply` | `node scripts/migrate-indexes.js --apply` |
+| Database index audit | `npm run audit:indexes` (Read-Only) | `npm run audit:indexes` | `node scripts/audit-indexes.js` |
+| Variant colorKey backfill | `npm run backfill:color-key` (Dry Run) | `npm run backfill:color-key:confirm` | `node scripts/backfill-color-key.js --confirm` |
+| Effective price backfill | `npm run backfill:effective-price` (Dry Run) | `npm run backfill:effective-price:confirm` | `node scripts/backfill-effective-price.js --confirm` |
+| Initial category seed | `npm run seed:categories` (Dry Run) | `npm run seed:categories:confirm` | `node scripts/seed-categories.js --confirm` |
+| Admin user seed | `npm run seed:admin` (Dry Run) | `npm run seed:admin:confirm` | `node scripts/seed-admin.js --confirm` |
+| Product catalog seed | `npm run seed:products` (Dry Run) | `npm run seed:products:confirm` | `node scripts/seed-products.js --confirm` |
+| Product seed cleanup | `npm run seed:products:clean` (Dry Run) | `npm run seed:products:clean:confirm` | `node scripts/seed-products.js --clean --confirm` |
+| Index explain benchmark | `npm run perf:explain` (Read-Only) | `npm run perf:explain` | `node scripts/perf-explain.js` |
 
 
 ## First Prompt To Give The Agent

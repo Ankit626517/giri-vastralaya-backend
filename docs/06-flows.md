@@ -4,11 +4,19 @@ Each flow is the required order of events. Implementations must match.
 
 ## Auth Token Flow
 
-1. Login succeeds, the server issues a short-lived **access token** and a **refresh token** stored in an httpOnly cookie (a hash of it is stored server-side)
-2. Client sends the access token on each request
-3. Access token expires, client calls refresh, server verifies the refresh token and issues a new access token
-4. Logout revokes the refresh token; other devices can be revoked from the session list
-5. Repeated failed logins lock the account for a while
+1. **Login**: Login succeeds; the server issues a short-lived **access token** (returned in JSON data) and a **refresh token** stored in an `httpOnly`, `SameSite=Lax` cookie (hashed server-side in the `sessions` collection).
+2. **Access Token Usage**: Client sends the access token in the `Authorization: Bearer <token>` header on each protected API request.
+3. **Token Refresh & Rotation**: When the access token expires, the client calls `POST /api/v1/auth/refresh`. The server verifies the token signature and rotates the refresh token atomically:
+   - The active `tokenHash` is updated to the newly minted token's hash.
+   - The old `tokenHash` is pushed with `rotatedAt` into a capped `tokenHistory` array (retaining up to the last 5 used tokens).
+   - The new refresh token is set in the `httpOnly` cookie and a fresh access token is returned (HTTP 200).
+4. **Token Reuse & Replay Detection**:
+   - If a rotated token from `tokenHistory` is presented within the grace window (`REFRESH_TOKEN_REUSE_GRACE_WINDOW_MS`, default 15s), the server responds with **HTTP 409 `REFRESH_CONCURRENT_RETRY`**. No new tokens are issued, no sessions are revoked, and the refresh cookie is untouched. Frontends coordinate refresh calls across tabs (via Web Locks or `BroadcastChannel`) and retry once on 409.
+   - If a rotated token is presented **after the grace window** (indicating token theft or replay), the server immediately **revokes ALL sessions of that user**, clears the refresh token cookie, logs a security alert (never exposing the raw token), and returns **HTTP 401 `TOKEN_REUSE_DETECTED`**.
+   - If an unissued, invalid, or expired token is presented, the server returns **HTTP 401 `INVALID_REFRESH_TOKEN`** without touching other sessions or clearing the cookie.
+5. **Cookie Clearing Policy**: The refresh cookie is cleared with `Max-Age=0` **only** upon explicit logout (`POST /api/v1/auth/logout`) and on `TOKEN_REUSE_DETECTED`. It is preserved on 409 retries and 401 invalid/unissued tokens.
+6. **Session Management & Logout**: Explicit logout revokes the current session and clears the cookie. Users can also view and revoke other active device sessions from the session list.
+7. **Brute Force Protection**: Repeated failed logins lock the account temporarily (`LOCKOUT_DURATION_MINUTES`).
 
 ## Email Verification Flow
 

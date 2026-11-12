@@ -649,12 +649,20 @@ test('seedCategories is idempotent and seeds initial catalog tree', async () => 
 
   Category.findById = async (id) => seeded.get(id?.toString()) || null;
 
-  // 1. First run seeds tree
-  const res1 = await seedCategories();
-  assert.equal(res1.createdCount > 0, true);
+  // 0. Dry-run default: reports planned creations without saving to database
+  const dryRes = await seedCategories();
+  assert.equal(dryRes.dryRun, true);
+  assert.equal(dryRes.createdCount > 0, true);
+  assert.equal(seeded.size, 0, 'Dry run must not write any categories to database');
 
-  // 2. Second run detects existing categories without error
-  const res2 = await seedCategories();
+  // 1. Confirmed run seeds tree
+  const res1 = await seedCategories(undefined, { confirm: true });
+  assert.equal(res1.dryRun, false);
+  assert.equal(res1.createdCount > 0, true);
+  assert.equal(seeded.size > 0, true);
+
+  // 2. Second confirmed run detects existing categories without error
+  const res2 = await seedCategories(undefined, { confirm: true });
   assert.equal(res2.existingCount >= 4, true);
 });
 

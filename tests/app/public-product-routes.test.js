@@ -468,16 +468,26 @@ test('Backfill script: computes minEffectivePrice and maxEffectivePrice idempote
     return { modifiedCount: 1 };
   };
 
-  // Run 1: prod1 updated, prod2 unchanged
-  const run1 = await backfillEffectivePrice();
+  // Run 0: Dry-run default reports what would update without writing to MongoDB
+  const dryRun = await backfillEffectivePrice();
+  assert.equal(dryRun.dryRun, true);
+  assert.equal(dryRun.total, 2);
+  assert.equal(dryRun.updated, 1);
+  assert.equal(dryRun.unchanged, 1);
+  assert.equal(testProducts[0].minEffectivePrice, null, 'Dry run must not modify product');
+
+  // Run 1: Confirmed execution: prod1 updated, prod2 unchanged
+  const run1 = await backfillEffectivePrice({ confirm: true });
+  assert.equal(run1.dryRun, false);
   assert.equal(run1.total, 2);
   assert.equal(run1.updated, 1);
   assert.equal(run1.unchanged, 1);
   assert.equal(testProducts[0].minEffectivePrice, 120000);
   assert.equal(testProducts[0].maxEffectivePrice, 150000);
 
-  // Run 2: idempotent, 0 updated, 2 unchanged
-  const run2 = await backfillEffectivePrice();
+  // Run 2: Confirmed execution idempotent: 0 updated, 2 unchanged
+  const run2 = await backfillEffectivePrice({ confirm: true });
+  assert.equal(run2.dryRun, false);
   assert.equal(run2.total, 2);
   assert.equal(run2.updated, 0);
   assert.equal(run2.unchanged, 2);

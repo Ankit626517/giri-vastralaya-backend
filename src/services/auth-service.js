@@ -6,6 +6,7 @@ import {
   getLockoutDurationInMilliseconds,
   getMaxLoginAttempts,
   getPasswordResetExpiresInMilliseconds,
+  getRefreshTokenReuseGraceWindowMs,
 } from '../config/env.js';
 import { AppError } from '../utils/app-error.js';
 import Session from '../models/session-model.js';
@@ -152,44 +153,90 @@ export const refreshUserSession = async ({ refreshToken, deviceInfo }) => {
   }
 
   const tokenHash = hashToken(refreshToken);
+  const now = new Date();
+  const graceWindowMs = getRefreshTokenReuseGraceWindowMs();
+
+  // 1. Look for an active, unrevoked session matching the current tokenHash
   const session = await Session.findOne({
     user: payload.sub,
     tokenHash,
     revoked: false,
-    expiresAt: { $gt: new Date() },
+    expiresAt: { $gt: now },
   });
 
-  if (!session) {
-    throw invalidRefreshToken();
-  }
+  if (session) {
+    const user = await User.findOne({ _id: payload.sub, isDeleted: false });
 
-  const user = await User.findOne({ _id: payload.sub, isDeleted: false });
+    if (!user || user.blocked) {
+      throw new AppError('Authentication is no longer valid', 401, 'AUTHENTICATION_INVALID');
+    }
 
-  if (!user || user.blocked) {
-    throw new AppError('Authentication is no longer valid', 401, 'AUTHENTICATION_INVALID');
-  }
-
-  const nextRefreshToken = createRefreshToken(user);
-  const updatedSession = await Session.findOneAndUpdate(
-    { _id: session._id, tokenHash, revoked: false },
-    {
-      $set: {
-        tokenHash: hashToken(nextRefreshToken),
-        deviceInfo,
-        expiresAt: getTokenExpiryDate(nextRefreshToken),
+    const nextRefreshToken = createRefreshToken(user);
+    const updatedSession = await Session.findOneAndUpdate(
+      { _id: session._id, tokenHash, revoked: false, expiresAt: { $gt: now } },
+      {
+        $set: {
+          tokenHash: hashToken(nextRefreshToken),
+          deviceInfo,
+          expiresAt: getTokenExpiryDate(nextRefreshToken),
+        },
+        $push: {
+          tokenHistory: {
+            $each: [{ tokenHash, rotatedAt: now }],
+            $slice: -5,
+          },
+        },
       },
-    },
-    { new: true },
-  );
+      { new: true },
+    );
 
-  if (!updatedSession) {
-    throw invalidRefreshToken();
+    if (updatedSession) {
+      return {
+        accessToken: createAccessToken(user),
+        refreshToken: nextRefreshToken,
+      };
+    }
   }
 
-  return {
-    accessToken: createAccessToken(user),
-    refreshToken: nextRefreshToken,
-  };
+  // 2. Token is not the active tokenHash. Check if it was previously rotated (tokenHistory).
+  const reusedSession = await Session.findOne({
+    user: payload.sub,
+    'tokenHistory.tokenHash': tokenHash,
+  });
+
+  if (reusedSession) {
+    const historyEntry = reusedSession.tokenHistory?.find((h) => h.tokenHash === tokenHash);
+    const rotatedAt = historyEntry?.rotatedAt;
+    const elapsed = rotatedAt ? Date.now() - new Date(rotatedAt).getTime() : Infinity;
+
+    // Grace window check: within grace window AND session not already revoked
+    if (elapsed <= graceWindowMs && !reusedSession.revoked) {
+      throw new AppError(
+        'Token refresh is already in progress, please retry',
+        409,
+        'REFRESH_CONCURRENT_RETRY',
+      );
+    }
+
+    // Outside grace window (or session already revoked): token reuse / replay detected!
+    logger.warn({
+      code: 'REFRESH_TOKEN_REUSE_DETECTED',
+      message: 'Refresh token reuse detected outside grace window; revoking all sessions for user',
+      userId: payload.sub,
+      sessionId: reusedSession._id,
+      rotatedAt,
+      elapsedMs: elapsed,
+      ipAddress: deviceInfo?.ipAddress,
+      userAgent: deviceInfo?.userAgent,
+    });
+
+    await Session.updateMany({ user: payload.sub, revoked: false }, { $set: { revoked: true } });
+
+    throw new AppError('Invalid session. Please log in again.', 401, 'TOKEN_REUSE_DETECTED');
+  }
+
+  // 3. Neither active nor in token history (unissued token or expired/revoked session without history)
+  throw invalidRefreshToken();
 };
 
 export const logoutUserSession = async (refreshToken) => {

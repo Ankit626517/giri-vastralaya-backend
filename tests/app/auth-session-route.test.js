@@ -22,6 +22,7 @@ const { default: User } = await import('../../src/models/user-model.js');
 const originalSessionCreate = Session.create;
 const originalSessionFindOne = Session.findOne;
 const originalSessionFindOneAndUpdate = Session.findOneAndUpdate;
+const originalSessionUpdateMany = Session.updateMany;
 const originalSessionUpdateOne = Session.updateOne;
 const originalUserFindOne = User.findOne;
 
@@ -51,12 +52,18 @@ const configureModelDoubles = () => {
     return Promise.resolve(user);
   };
   Session.create = async (data) => {
-    session = { _id: 'session-id-123', revoked: false, ...data };
+    session = { _id: 'session-id-123', revoked: false, tokenHistory: [], ...data };
     return session;
   };
   Session.findOne = async (query) => {
+    if (!session) return null;
+    if (query['tokenHistory.tokenHash']) {
+      const match = session.tokenHistory?.some(
+        (h) => h.tokenHash === query['tokenHistory.tokenHash'],
+      );
+      return match ? session : null;
+    }
     if (
-      session &&
       session.user === query.user &&
       session.tokenHash === query.tokenHash &&
       session.revoked === false
@@ -76,8 +83,26 @@ const configureModelDoubles = () => {
       return null;
     }
 
-    Object.assign(session, update.$set);
+    if (update.$set) {
+      Object.assign(session, update.$set);
+    }
+    if (update.$push?.tokenHistory) {
+      session.tokenHistory = session.tokenHistory || [];
+      const items = update.$push.tokenHistory.$each || [update.$push.tokenHistory];
+      session.tokenHistory.push(...items);
+      const slice = update.$push.tokenHistory.$slice;
+      if (typeof slice === 'number') {
+        session.tokenHistory = session.tokenHistory.slice(slice);
+      }
+    }
     return session;
+  };
+  Session.updateMany = async (filter, update) => {
+    if (session && session.user === filter.user) {
+      session.revoked = update.$set?.revoked ?? true;
+      return { matchedCount: 1, modifiedCount: 1 };
+    }
+    return { matchedCount: 0, modifiedCount: 0 };
   };
   Session.updateOne = async (filter, update) => {
     if (
@@ -103,6 +128,7 @@ test.after(() => {
   Session.create = originalSessionCreate;
   Session.findOne = originalSessionFindOne;
   Session.findOneAndUpdate = originalSessionFindOneAndUpdate;
+  Session.updateMany = originalSessionUpdateMany;
   Session.updateOne = originalSessionUpdateOne;
   User.findOne = originalUserFindOne;
 });

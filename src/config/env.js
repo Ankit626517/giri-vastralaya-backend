@@ -155,6 +155,29 @@ export const getBcryptRounds = () => {
   return Number.isNaN(parsed) ? 12 : parsed;
 };
 
+export const DEFAULT_REFRESH_TOKEN_REUSE_GRACE_WINDOW_MS = 15000;
+
+/**
+ * Trade-off: A shorter grace window reduces replay exposure if a token is stolen,
+ * but increases the risk of a false-positive reuse detection (which revokes all
+ * sessions across every device) if high network jitter or client dropped responses
+ * cause a retried request to arrive after the window expires.
+ * Range: 0 to 120,000 ms (default: 15,000 ms).
+ */
+export const getRefreshTokenReuseGraceWindowMs = () => {
+  const raw = process.env.REFRESH_TOKEN_REUSE_GRACE_WINDOW_MS;
+  if (raw === undefined || raw === null || (typeof raw === 'string' && raw.trim() === '')) {
+    return DEFAULT_REFRESH_TOKEN_REUSE_GRACE_WINDOW_MS;
+  }
+  const parsed = Number(raw);
+  if (!Number.isInteger(parsed) || parsed < 0 || parsed > 120000) {
+    throw new Error(
+      `REFRESH_TOKEN_REUSE_GRACE_WINDOW_MS must be an integer between 0 and 120000 (received: ${raw})`,
+    );
+  }
+  return parsed;
+};
+
 export const validateRequiredEnv = () => {
   const isProd = process.env.NODE_ENV === 'production';
 
@@ -202,5 +225,7 @@ export const validateRequiredEnv = () => {
         `Production security violation: BCRYPT_ROUNDS must be at least 12 (received: ${bcryptRounds})`,
       );
     }
+
+    getRefreshTokenReuseGraceWindowMs();
   }
 };

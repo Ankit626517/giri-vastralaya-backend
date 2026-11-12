@@ -1,9 +1,20 @@
 import { mkdirSync } from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 
 import winston from 'winston';
 
-const logDirectory = path.resolve('logs');
+export const getLogDirectory = () => {
+  if (process.env.LOG_DIR && process.env.LOG_DIR.trim()) {
+    return path.resolve(process.env.LOG_DIR.trim());
+  }
+  if (process.env.NODE_ENV === 'test') {
+    return path.join(os.tmpdir(), 'giri-logs-test');
+  }
+  return path.resolve('logs');
+};
+
+const logDirectory = getLogDirectory();
 
 mkdirSync(logDirectory, { recursive: true });
 

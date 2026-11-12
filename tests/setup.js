@@ -1,8 +1,23 @@
+import { mkdtempSync, rmSync } from 'node:fs';
 import http from 'node:http';
 import https from 'node:https';
 import net from 'node:net';
+import os from 'node:os';
+import path from 'node:path';
 
 import mongoose from 'mongoose';
+
+// 0. Isolate logger writes during tests to an ephemeral temporary directory
+const testLogDir = mkdtempSync(path.join(os.tmpdir(), 'giri-test-logs-'));
+process.env.LOG_DIR = testLogDir;
+
+process.on('exit', () => {
+  try {
+    rmSync(testLogDir, { recursive: true, force: true });
+  } catch {
+    // Ignore cleanup on exit
+  }
+});
 
 // 1. Force safe dummy environment variables for tests before any app module or dotenv loads
 process.env.NODE_ENV = 'test';
