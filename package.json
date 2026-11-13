@@ -33,7 +33,8 @@
     "seed:products:clean": "node scripts/seed-products.js --clean",
     "seed:products:clean:confirm": "node scripts/seed-products.js --clean --confirm",
     "start": "node src/server/server.js",
-    "test": "node --import ./tests/setup.js --test --test-concurrency=4 \"tests/**/*.test.js\""
+    "test": "node --import ./tests/setup.js --test --test-concurrency=4 \"tests/{app,models}/**/*.test.js\"",
+    "test:integration": "node --import ./tests/integration-setup.js --test --test-concurrency=1 \"tests/integration/**/*.test.js\""
   },
   "keywords": [],
   "author": "",

@@ -50,6 +50,45 @@ In Windows PowerShell, npm argument forwarding syntax (`npm run <script> -- --fl
 | Product seed cleanup | `npm run seed:products:clean` (Dry Run) | `npm run seed:products:clean:confirm` | `node scripts/seed-products.js --clean --confirm` |
 | Index explain benchmark | `npm run perf:explain` (Read-Only) | `npm run perf:explain` | `node scripts/perf-explain.js` |
 
+## MongoDB Atlas Integration Tests (Chunk C2.8)
+
+Integration tests execute against a real MongoDB Atlas replica set to verify real transaction rollbacks, optimistic concurrency control, race conditions, index performance, and Hindi text search.
+
+### Atlas User Setup (Required Once)
+To protect your development data, create a dedicated, strictly restricted database user in your MongoDB Atlas cluster:
+1. Navigate to **Database Access** in MongoDB Atlas.
+2. Click **Add New Database User**.
+3. Authentication Method: **Password**. Username: `giri_it_tester` (or any name differing from your dev user).
+4. Database User Privileges: Select **Built-in Role** -> `readWrite` scoped strictly to database `giri_it_test` (and optionally `dbAdmin` on `giri_it_test`). Do NOT grant cluster-wide or admin roles.
+5. Save the user and note the password.
+
+### Environment Configuration (.env)
+Add these variables to your `.env` file (do NOT commit real credentials):
+```bash
+# Target database name (must start with giri_it_ and end with _test)
+MONGODB_INTEGRATION_DB=giri_it_test
+
+# Connection string for the restricted integration test user
+MONGODB_INTEGRATION_URI=mongodb+srv://giri_it_tester:<PASSWORD>@<YOUR_CLUSTER_HOST>/giri_it_test?retryWrites=true&w=majority
+```
+
+### Pre-Run Prerequisites
+- **Ensure the local development server is IDLE**: Stop `npm run dev` before running integration tests to avoid hitting Atlas Free Tier (M0) connection or operation throttles.
+- **Fail-Closed Guard**: The test runner asserts that `MONGODB_INTEGRATION_DB` differs from `MONGODB_URI` and verifies with `connectionStatus` that the user has no privileges outside `giri_it_test`.
+
+### Running Integration Tests
+```bash
+# Standard integration suite run (18 comprehensive test cases, single connection, mocked S3 & email)
+npm run test:integration
+
+# Stress mode (repeats high-concurrency race condition tests 5 times)
+npm run test:integration -- --stress
+```
+
+> [!IMPORTANT]
+> **Phase Confirmation Rule**: All unit tests (`npm test`) AND integration tests (`npm run test:integration`) must pass cleanly before any phase or major chunk can be marked complete and confirmed.
+
+
 
 ## First Prompt To Give The Agent
 

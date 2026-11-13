@@ -23,6 +23,9 @@ process.on('exit', () => {
 process.env.NODE_ENV = 'test';
 process.env.BCRYPT_ROUNDS = '4';
 process.env.MONGODB_URI = 'mongodb://127.0.0.1:27018/unreachable_test_db';
+delete process.env.MONGODB_INTEGRATION_URI;
+delete process.env.MONGODB_INTEGRATION_DB;
+delete process.env.ALLOW_BROAD_INTEGRATION_USER;
 process.env.AWS_REGION = 'ap-south-1';
 process.env.AWS_S3_PUBLIC_BUCKET = 'dummy-test-public-bucket';
 process.env.AWS_S3_PRIVATE_BUCKET = 'dummy-test-private-bucket';

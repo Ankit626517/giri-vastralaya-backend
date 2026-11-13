@@ -5,12 +5,12 @@ No dates or deadlines here. Order and status only.
 
 ## Current Position
 
-- **Current phase:** B-2 (Catalog)
-- **Current chunk:** C2.8 (integration tests against real MongoDB) - design updated, awaiting owner confirmation of Atlas test cluster
-- **Chunks done:** C0.1, C1.1, C1.2, C1.3, C1.4, C1.5, C1.6, C1.7, C1.8, C1.9, C2.1, C2.2, C2.3, C2.4, C2.5, C2.6, Stage 2 refactoring, Stage 3 lint & format, C2.3b, C2.7
-- **Current step:** Phase B-2 Audit & Hardening Complete (awaiting owner confirmation)
-- **Last completed step:** Audit remediation - STEP H (Remove colorKey regex fallback in public product filter; exact index matching)
-- **Blocked on:** nothing
+- **Current position:** B-2 (Catalog)
+- **Current chunk:** C2.8 (integration tests against real MongoDB Atlas test database) - BUILD COMPLETE, awaiting owner live run
+- **Chunks done:** C0.1, C1.1, C1.2, C1.3, C1.4, C1.5, C1.6, C1.7, C1.8, C1.9, C2.1, C2.2, C2.3, C2.4, C2.5, C2.6, Stage 2 refactoring, Stage 3 lint & format, C2.3b, C2.7, C2.8 (built & unit verified)
+- **Current step:** Chunk C2.8 Build Complete (awaiting owner Atlas test run)
+- **Last completed step:** Chunk C2.8 Build & Unit Verification (fail-closed integration safety guard, test harness, 18 live integration test specs, unit suite separation)
+- **Blocked on:** Owner running `npm run test:integration` against MongoDB Atlas
 
 ## Phase Status
 
@@ -53,6 +53,7 @@ Add a line whenever the owner makes or changes a decision.
 - Refactored monolithic `src/services/category-service.js` (720 lines) as a pure modular move into 4 single-responsibility modules under 400 lines: `category-shared-helper.js` (59 lines), `category-tree-service.js` (271 lines, single authoritative home for tree cache and ancestor chain validation), `category-admin-service.js` (372 lines), and `category-public-service.js` (53 lines). `category-service.js` (32 lines) retained as a facade re-exporting the exact 20 approved named functions. Zero circular dependencies. Verified 100% test pass (189 passing, 1 skipped) across repeated test runs.
 - New code imports category functions from the specific submodule (e.g. `category-tree-service.js`, `category-admin-service.js`, `category-public-service.js`), not from the `category-service.js` facade.
 - Removed the backward-compatibility `$or` regex fallback in the public product color filter now that variant `colorKey` backfill is confirmed. Public color queries now match indexed `colorKey` directly (`{ colorKey: { $in: normalizedColors } }`) inside `$elemMatch`, eliminating regex evaluation and ReDoS risk. In index explain audit, the size+color query now examines exactly as many documents as returned (1:1 ratio, 0 COLLSCAN). Fixed `seed:categories` dry run to eliminate duplicate/misleading completion printout.
+- Chunk C2.8 Integration test architecture: runs against real MongoDB Atlas test database (`MONGODB_INTEGRATION_DB`, default `giri_it_test`) using a dedicated restricted database user (`giri_it_tester` with `readWrite` on `giri_it_test` only) on the development cluster. Pure unit test suite (`npm test`) is strictly isolated: targets `tests/{app,models}/**/*.test.js`, and `tests/setup.js` strips all integration environment variables and enforces loopback-only network guard. Integration test runner (`npm run test:integration`) runs sequentially (`--test-concurrency=1`), uses `tests/integration-setup.js` to poison `process.env.MONGODB_URI = 'mongodb://127.0.0.1:1/never_connect_it'`, resolves SRV hosts, installs Atlas-scoped network guard, in-memory S3 and email stubs, and verifies via `connectionStatus` with `showPrivileges: true` that privileges are strictly whitelisted to `giri_it_test` (refuses any cluster or foreign DB privileges). Automated collection pre-clean and post-clean teardowns preserve database state. 18 exact integration tests implemented covering handshake & privileges, pre-clean, index migration & audit, category depth/cycles/hidden ancestors/delete guards, SKU uniqueness, 10 parallel product creates with distinct slugs, seed/clean/reseed lifecycle, inventory log immutability, 2 parallel version PATCH (OCC 200/409), parallel absolute stock chain, 50 parallel decrements with stock 20 (20 successes, 30 insufficient stock, retrying write conflicts via transactions; 5 reps under `--stress`), transaction rollback on log failure, public listing on 200 products with size+colorKey filters and pagination, explain checks (0 COLLSCAN, 0 in-memory sort), exact Hindi and Indian text search, image attach/detach/shared-key cleanup rules, session TTL index, concurrent refresh race (200/409), and refresh reuse detection revoking all sessions plus past-timestamp lockout test. Mandatory rule: unit tests and integration tests must pass before confirming any phase.
 - Product update enforces atomic conditional optimistic concurrency via `findOneAndUpdate` matching `__v: version` and incrementing `__v` in a single write operation (409 CONCURRENT_MODIFICATION on collision); title changes keep slug stable unless `regenerateSlug: true` is explicitly passed; normal product PATCH forbids editing existing variant stock (rejects with 400 STOCK_UPDATE_NOT_ALLOWED) and forbids removing variants with stock > 0 (rejects with 400 CANNOT_REMOVE_VARIANT_WITH_STOCK); dedicated atomic stock endpoint `PATCH /api/v1/admin/products/:id/variants/:variantId/stock` handles absolute stock and delta adjustments ensuring stock never drops below 0 via `applyProductVariantStockUpdate`; SKU uniqueness is global across ALL products (including soft-deleted); partial updates validate merged price relationships; activation gate requires at least 1 image, 1 variant, and valid base price; image cleanup checks reference counts across all products including soft-deleted ones.
 - Public catalog listing uses `$elemMatch` for variant-level filters (`size`, `color`, `inStock`), ensuring filters match the SAME variant; price filtering and sorting use indexed `minEffectivePrice` and `maxEffectivePrice` fields (with queries falling back to `discountPrice`/`basePrice` if unmigrated); product cards display "from" price (`minEffectivePrice`), set `hasVariantPricing: minEffectivePrice !== maxEffectivePrice`, and compute discount percent as `Math.round(((originalPrice - effectivePrice) / originalPrice) * 100)`; deterministic sorting appends `_id` as the final tie-breaker on every sort; public product card whitelists at most 2 images with `thumb` and `medium` variants only, masks stock levels (boolean `inStock` and `isLowStock: true` when stock <= 5 without exposing exact numbers), and computes `isNew: boolean` (`createdAt >= Date.now() - 30 days`, configured in `PRODUCT_NEW_THRESHOLD_DAYS = 30`); text search in `q` neutralizes leading negation operators and double quotes, and MongoDB text index uses `default_language: "none"` with weighted title, tags, and description; pagination capped at `page * limit <= 10000`; active category tree cached with invalidation on category changes and full ancestor chain validation; backfill script `npm run backfill:effective-price` and index migration script `npm run migrate:indexes` provided.
 
@@ -99,6 +100,7 @@ Format: `Phase / Step number: short result. Tested how. Notes.`
 - PowerShell CLI flag forwarding & test concurrency fix: scripts print raw CLI arguments and resolved execution mode on startup; added dedicated npm scripts (`migrate:indexes:apply`, `seed:products:confirm`, `seed:products:clean:confirm`) avoiding `--` flag-swallowing in PowerShell; documented reliable direct node invocations (`node scripts/<name>.js --<flag>`) in README and PROGRESS.md; capped test runner concurrency (`--test-concurrency=4`) in `npm test` bringing execution time under 17s consistently; added non-production startup console log in `server.js` (port, env, MongoDB connected); updated `perf-explain.js` benchmark with matched size+color variants and known slug.
 - Variant colorKey normalization, query optimization & backfill: normalized lowercase `colorKey` derived exclusively on the server (`color.trim().toLowerCase()`) on create, update, stock service (`applyProductVariantStockUpdate`), and seed; client request bodies strictly reject `colorKey` (Zod `.strict()` returns 400 `VALIDATION_ERROR`); public color filter queries exact `colorKey: { $in: normalizedColors }` with backward-compatible fallback for unmigrated documents (`colorKey: { $exists: false }` / `colorKey: null` using anchored regex) preventing unbackfilled products from vanishing; replaced schema index `{ isActive: 1, isDeleted: 1, 'variants.size': 1, 'variants.color': 1 }` with `{ isActive: 1, isDeleted: 1, 'variants.size': 1, 'variants.colorKey': 1 }`; `migrate-indexes.js` executes creations before drops in `--apply` mode; created safe, idempotent `scripts/backfill-color-key.js` (`npm run backfill:color-key` and `npm run backfill:color-key:confirm`); documented exact deployment sequence: 1) deploy code, 2) backfill (`npm run backfill:color-key:confirm`), 3) migrate indexes (`npm run migrate:indexes:apply`). Full test suite expanded to 174 tests.
 - Audit Remediation Steps A through F confirmed and committed: Step A (exact pin of mongoose@9.11.4); Step A2 (refresh token reuse detection with 5-token history and 15s grace window); Step B (script dry-run defaults and admin seed password strength validation); Step C (logger test isolation via LOG_DIR and temp test logs); Step D (exact pins for all dependencies and devDependencies, save-exact in .npmrc); Step E (.env.example sync and .gitignore updates); Step F (scripts/backfill-color-key.js Prettier formatting pass, ensuring format:check is 100% clean).
+- Chunk C2.8 Integration Test Suite Build Complete: Implemented fail-closed safety guard `src/utils/integration-safety-guard.js`, 26 comprehensive unit tests in `tests/app/integration-safety-guard.test.js`, setup files `tests/setup.js` (isolated unit runner with stripped integration env) and `tests/integration-setup.js` (SRV resolution network guard, in-memory S3/email stubs, driver command monitoring, connection assertions, pre/post collection drops), and 18 integration tests across `01-handshake-indexes.test.js`, `02-catalog.test.js`, `03-inventory.test.js`, `04-public-products.test.js`, and `05-images-auth.test.js`. Verified 100% pass on unit suite (215 passing tests), 0 lint errors, and 100% format check. Ready for owner live run against MongoDB Atlas.
 
 ### Collection Index & Soft-Delete Review Table (C2.7 Verified)
 
@@ -113,32 +115,41 @@ Format: `Phase / Step number: short result. Tested how. Notes.`
 
 ## Integration Testing (Chunk C2.8) Guidelines & Commands
 
-Integration tests run against a separate MongoDB Atlas Free/dedicated test cluster via `MONGODB_INTEGRATION_URI` using isolated, dynamically generated database names (`giri_it_<timestamp>_<hex>_test`).
+Integration tests run against the same MongoDB Atlas cluster as development via `MONGODB_INTEGRATION_URI`, using a dedicated, strictly restricted database user named `giri_it_tester` with role `readWrite` (and optional `dbAdmin`) on a single dedicated test database named `giri_it_test` (configurable via `MONGODB_INTEGRATION_DB`, must start with `giri_it_` and end with `_test`, and must differ from development `MONGODB_URI`).
 
-### Atlas Free-Tier Throttle & Execution Time Profile
-- **Atlas Free Tier Limits**: ~100 operations/sec rate limit (cluster throttles beyond that), 500 connections ceiling, 512 MB storage, and restricted administrative commands.
-- **Load Optimization**:
-  - Bulk insertion (`insertMany`) for the ~200 generated products (1 network batch op instead of 200 individual writes).
-  - Test files execute sequentially (`--test-concurrency 1`) to avoid bursting beyond the 100 ops/sec rate limit.
-  - Stock concurrency race runs 1 time by default (costing ~70–90 DB operations) and 5 times in `--stress` mode.
+### Suite Separation & Network Isolation
+- **Unit Suite Isolation**: `npm test` runs with explicit glob `"tests/{app,models}/**/*.test.js"`, completely excluding `tests/integration`. `tests/setup.js` clears `MONGODB_INTEGRATION_URI` and `MONGODB_INTEGRATION_DB` from `process.env` and enforces an airgap loopback network guard.
+- **Dedicated Integration Setup**: `npm run test:integration` runs via its own `tests/integration-setup.js` that performs SRV resolution on `MONGODB_INTEGRATION_URI` cluster hosts and restricts network traffic strictly to resolved Atlas hosts plus loopback.
+- **Pre-Test Connection Guard**: Prior to each integration test, assertions verify that all active Mongoose connections target exclusively `MONGODB_INTEGRATION_DB`.
+
+### Restricted User Setup & Security Invariants
+- **Database User**: Create a dedicated MongoDB Atlas database user `giri_it_tester` scoped exclusively to `readWrite@giri_it_test`.
+- **Privilege Whitelist**: On startup, the runner executes `connectionStatus` with `showPrivileges: true` and verifies via a strict whitelist that all roles and privileges are confined solely to `giri_it_test`. Cluster-wide privileges or foreign database targets trigger an immediate refusal. (Opt-out available via `ALLOW_BROAD_INTEGRATION_USER=true`).
+- **Fail-Closed URI Verification**: Startup strictly validates that `MONGODB_URI` and `MONGODB_INTEGRATION_URI` are present, parseable, have different usernames and database names, and that the integration URI path equals `MONGODB_INTEGRATION_DB`.
+- **Collection-Level Cleanup**: Pre-clean and post-clean drop every collection inside `giri_it_test` guarded by connection name assertions right before each drop.
+
+### Atlas Free-Tier Throttle & Operations Budget
+- **Atlas Free Tier Limits**: ~100 operations/sec rate limit (shared with development server; tests must only run when dev server is idle), 500 connections ceiling, 512 MB storage.
+- **Real Operations Count**: Driver command monitoring (`commandStarted`) tracks and prints exact operation counts per test and total against the 100 ops/s ceiling.
+  - Category seed (14 categories): ~30 ops.
+  - Product seed (25 products, 75 variants transactionally updated with stock & inventory logs): ~350 ops.
+  - 200 products bulk generation (`insertMany`): 1 op.
+  - Stock decrement race (50 parallel decrements on stock 20 with transaction retries): ~150–250 ops.
+  - Public listing, sorting, pagination, and explains on 200 products: ~40 ops.
+  - Transaction rollback, SKU uniqueness, patch concurrency, refresh race, and lockout tests: ~120 ops.
+  - Pre-clean and post-clean collection drops: ~20 ops.
+  - **Total Operations**: **~700–900 operations** (Normal mode) / **~1,000–1,200 operations** (Stress mode).
 - **Realistic Execution Time**:
-  - Total DB operations across suite: ~600–900 ops.
-  - Estimated total suite run duration: **45–75 seconds** under normal conditions (up to **90–120 seconds** if cloud network latency is high or Atlas M0 burst throttling occurs).
+  - Sequential execution (`--test-concurrency 1`) over WAN (~30–45ms round-trip): **60 to 95 seconds** in Normal mode (up to **120 seconds** in `--stress` mode). 45-second per-test timeout configured for high-concurrency races.
 
 ### Commands
 
 ```bash
 # 1. Run integration test suite (default: 1 stock concurrency run):
-MONGODB_INTEGRATION_URI="mongodb+srv://<user>:<password>@cluster.xxxx.mongodb.net/?retryWrites=true&w=majority" npm run test:integration
+MONGODB_INTEGRATION_URI="mongodb+srv://giri_it_tester:<password>@cluster.xxxx.mongodb.net/giri_it_test?retryWrites=true&w=majority" npm run test:integration
 
 # 2. Run integration test suite in stress mode (5 consecutive stock concurrency runs):
-MONGODB_INTEGRATION_URI="mongodb+srv://<user>:<password>@cluster.xxxx.mongodb.net/?retryWrites=true&w=majority" npm run test:integration -- --stress
-
-# 3. Clean orphan integration databases older than 2 hours (dry run):
-MONGODB_INTEGRATION_URI="mongodb+srv://<user>:<password>@cluster.xxxx.mongodb.net/?retryWrites=true&w=majority" npm run test:integration:clean
-
-# 4. Clean orphan integration databases older than 2 hours (execute):
-MONGODB_INTEGRATION_URI="mongodb+srv://<user>:<password>@cluster.xxxx.mongodb.net/?retryWrites=true&w=majority" npm run test:integration:clean -- --confirm
+MONGODB_INTEGRATION_URI="mongodb+srv://giri_it_tester:<password>@cluster.xxxx.mongodb.net/giri_it_test?retryWrites=true&w=majority" npm run test:integration -- --stress
 ```
 
 ### Mandatory Quality Rule
