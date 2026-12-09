@@ -4,7 +4,9 @@ import {
   ALLOWED_GST_PERCENTS,
   COLOR_HEX_REGEX,
   HSN_CODE_REGEX,
+  MAX_PRODUCT_DIMENSION_CM,
   MAX_PRODUCT_IMAGES,
+  MAX_PRODUCT_WEIGHT_GRAMS,
   PRODUCT_FIT,
   PRODUCT_GENDER,
   SIZE_FORMAT_REGEX,
@@ -92,6 +94,26 @@ const variantPriceOverrideSchema = z
     },
   );
 
+const optionalWeightGramsSchema = z
+  .number()
+  .refine(Number.isSafeInteger, 'weightGrams must be a safe integer in grams')
+  .refine(
+    (val) => val >= 1 && val <= MAX_PRODUCT_WEIGHT_GRAMS,
+    `weightGrams must be between 1 and ${MAX_PRODUCT_WEIGHT_GRAMS} grams`,
+  )
+  .nullable()
+  .optional();
+
+const optionalDimensionCmSchema = z
+  .number()
+  .refine(Number.isFinite, 'Dimension must be a finite number in centimeters')
+  .refine(
+    (val) => val > 0 && val <= MAX_PRODUCT_DIMENSION_CM,
+    `Dimension must be greater than 0 and at most ${MAX_PRODUCT_DIMENSION_CM} cm`,
+  )
+  .nullable()
+  .optional();
+
 const variantItemSchema = z
   .object({
     color: z.string().trim().min(1, 'Variant color is required').max(50),
@@ -108,6 +130,10 @@ const variantItemSchema = z
       .int('Variant stock must be an integer')
       .min(0, 'Variant stock must be zero or positive'),
     priceOverride: variantPriceOverrideSchema.nullable().optional(),
+    weightGrams: optionalWeightGramsSchema,
+    lengthCm: optionalDimensionCmSchema,
+    widthCm: optionalDimensionCmSchema,
+    heightCm: optionalDimensionCmSchema,
   })
   .strict();
 
@@ -156,6 +182,10 @@ export const createProductRequestSchema = z.object({
         .nullable()
         .optional(),
       sizeChart: z.array(sizeChartItemSchema).optional(),
+      weightGrams: optionalWeightGramsSchema,
+      lengthCm: optionalDimensionCmSchema,
+      widthCm: optionalDimensionCmSchema,
+      heightCm: optionalDimensionCmSchema,
       hsnCode: z
         .string()
         .trim()
@@ -268,6 +298,10 @@ const updateVariantItemSchema = z
       .min(0, 'Variant stock must be zero or positive')
       .optional(),
     priceOverride: variantPriceOverrideSchema.nullable().optional(),
+    weightGrams: optionalWeightGramsSchema,
+    lengthCm: optionalDimensionCmSchema,
+    widthCm: optionalDimensionCmSchema,
+    heightCm: optionalDimensionCmSchema,
   })
   .strict();
 
@@ -316,6 +350,10 @@ export const updateProductRequestSchema = z.object({
         .nullable()
         .optional(),
       sizeChart: z.array(sizeChartItemSchema).optional(),
+      weightGrams: optionalWeightGramsSchema,
+      lengthCm: optionalDimensionCmSchema,
+      widthCm: optionalDimensionCmSchema,
+      heightCm: optionalDimensionCmSchema,
       hsnCode: z
         .string()
         .trim()

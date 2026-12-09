@@ -1,0 +1,9 @@
+export const MAX_QUANTITY_PER_LINE = 10;
+export const MAX_DISTINCT_LINES = 30;
+export const CART_MUTATION_MAX_RETRIES = 5;
+
+export default {
+  MAX_QUANTITY_PER_LINE,
+  MAX_DISTINCT_LINES,
+  CART_MUTATION_MAX_RETRIES,
+};

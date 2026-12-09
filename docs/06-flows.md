@@ -41,10 +41,41 @@ Each flow is the required order of events. Implementations must match.
 2. To show it, the backend creates a short-lived presigned read URL for an authorized user only
 3. Try-on files are auto-deleted by lifecycle rule and job
 
-## Price Calculation Flow
+## Price Calculation & Checkout Preview Flow (Chunk C3.7)
 
-`Cart items (live prices) -> subtotal -> product discounts -> coupon -> shipping (from settings) -> tax (GST) -> final total`
-All values in paise. The same service is used by the cart view, the checkout preview, and order creation.
+`Cart snapshot (live prices) -> mrpTotal -> productDiscount -> merchandiseSubtotal -> couponDiscount (allocated across lines) -> discountedSubtotal (order min/max basis) -> shippingCharge & shippingDiscount -> codCharge -> tax (inclusive 0 / exclusive authoritative check) -> grandTotal`
+- All values in integer paise (`Number.isSafeInteger`).
+- `POST /api/v1/checkout/preview` resolves `StoreSettings`, customer `Address`, and `Cart` **once** per request and passes the shared snapshot to `validateCouponForCustomer` and `calculateShippingQuote` (zero duplicate cart reads, zero DB writes).
+- `taxPricingMode: 'inclusive'` sets `additionalTax: 0`; `'exclusive'` requires `gstRegistered: true`, `gstin`, explicit `gstPercent` on every product, and `shippingCharge === 0 && codCharge === 0` (otherwise `checkoutReady: false, readinessErrors: ['TAX_CONFIGURATION_INCOMPLETE']`).
+- Preview is informational only; `POST /api/v1/checkout/preview` returns an additive deterministic SHA-256 `checkoutFingerprint` (canonical sorted lines, address, coupon, shipping, pricing, and policy fields — no timestamps).
+- **Final Checkout Validation (`POST /api/v1/checkout/validate`, Chunk C4.2)**: Recomputes fresh authoritative `User`, `StoreSettings`, `Address`, and single `Cart` snapshot, verifies `checkoutReady === true`, and compares `checkoutFingerprint` via `timingSafeEqual`. Any material change returns `409 CHECKOUT_CHANGED` with `errors.updatedPreview`; otherwise prepares a detached `orderContext` for C4.3/C4.4 without creating orders, generating order numbers, reserving stock, or consuming coupons.
+
+## Coupon Validation Flow (Chunk C3.4)
+
+1. Authenticated customer submits `{ code }` to `POST /api/v1/coupons/validate`.
+2. Server normalizes the code (trim + uppercase) and looks up non-deleted coupon in `coupons`.
+3. Server derives authoritative lifecycle status using server UTC time (`DELETED -> INACTIVE -> EXPIRED -> SCHEDULED -> USAGE_EXHAUSTED -> ACTIVE`), enforcing `startsAt <= currentTime && currentTime < expiresAt`.
+4. Server resolves the user's cart via `getCartWithLivePrices(userId)` (never trusting client subtotal, discount, or product prices) and verifies cart is non-empty and all items/variants are available with sufficient stock.
+5. Server checks `cartSubtotal >= minOrderAmount` and `CouponUsage.countDocuments({ coupon, user }) < perUserLimit` (when `perUserLimit !== null`).
+6. Server computes integer-paise discount (`floor(cartSubtotal * value / 100)` capped by `maxDiscount` for percent, or `value` for flat, capped at `cartSubtotal`) and returns the validation preview with UTC and IST (`Asia/Kolkata`) timestamps without modifying the cart or creating `coupon_usages` records.
+
+## Store Settings Flow (Chunk C3.5)
+
+1. **Admin Read (`GET /api/v1/admin/store-settings`)**: Protected by `protect` + `authorize('admin')`. Reads the singleton `store_settings` document (`singletonKey: 'default'`). If not yet initialized in DB, returns safe read-only defaults (`isConfigured: false`, `version: 0`, `acceptOrders: false`, `codEnabled: false`, `onlinePaymentEnabled: false`) without writing to DB.
+2. **Admin Update (`PATCH /api/v1/admin/store-settings`)**: Requires `version` for optimistic concurrency (`409 STORE_SETTINGS_VERSION_CONFLICT` on stale version). Deep-merges partial updates with existing nested fields, validates the complete merged state (`maxOrderAmount >= minOrderAmount`, `acceptOrders` requires at least one enabled payment method, `freeShippingEnabled` requires `freeShippingThreshold`, `gstRegistered` requires `gstin`), and atomically increments `__v`. Maintenance mode never blocks admin routes.
+3. **Public Storefront Read (`GET /api/v1/store/settings`)**: Unauthenticated endpoint returning an explicitly allowlisted storefront projection (excluding `singletonKey`, `version`, `updatedBy`, `tax`, `gstin`, and `businessAddress.line1`/`line2`/`pincode`). Future checkout/shipping/order APIs enforce authoritative settings server-side.
+
+## Shipping Serviceability & Quote Flow (Chunk C3.6)
+
+1. **Zone & Pincode Resolution Precedence**:
+   - Check `shipping_pincodes` for the exact 6-digit Indian pincode. If found and `!isActive || !isServiceable`, fail closed (`PINCODE_BLOCKED` — never falls back to state or national zones). If serviceable and active, use its `shippingZone` (or its trusted `pincodeDoc.state` if the assigned zone is inactive).
+   - If no `shipping_pincodes` record exists, unverified customer `address.state` is NEVER used to grant state-based serviceability; only an explicit active `national`-scoped zone can match, otherwise fail closed (`PINCODE_NOT_SERVICEABLE`).
+2. **Shipping Calculation, Weight Priority & Free Shipping**:
+   - `flat`: `baseCharge` paise.
+   - `weight_based`: `baseCharge + ceil(max(0, totalWeightGrams - baseWeightGrams) / additionalWeightStepGrams) * additionalWeightCharge`. Packed item weight resolution priority: `variant.weightGrams` → `product.weightGrams` → `PRODUCT_WEIGHT_MISSING` (never assumes 0 weight; flat rates remain functional). Dimensions (`lengthCm`, `widthCm`, `heightCm`) are stored for future logistics integration without volumetric charging.
+   - Shipping methods without any valid payment option (`codAvailable === false && onlinePaymentAvailable === false`) or during `maintenanceMode` / `!acceptOrders` are marked ineligible (`NO_PAYMENT_METHOD_AVAILABLE` / `STORE_IN_MAINTENANCE` / `STORE_NOT_ACCEPTING_ORDERS`) and excluded from public checkout-ready methods.
+   - Free shipping applies only when `StoreSettings.shipping.freeShippingEnabled === true`, `rate.freeShippingEligible === true`, and `eligibleMerchandiseSubtotal` (live cart subtotal minus validated coupon discount) `>= StoreSettings.shipping.freeShippingThreshold`.
+   - Effective COD requires `StoreSettings.order.acceptOrders && StoreSettings.payment.codEnabled && pincode.codAvailable && rate.codAvailable`; free shipping never waives `StoreSettings.payment.codExtraCharge`.
 
 ## Order and Payment Flow (Online Payment)
 
@@ -68,11 +99,10 @@ All values in paise. The same service is used by the cart view, the checkout pre
 
 ## Order Status Flow
 
-`placed -> confirmed -> packed -> shipped -> out for delivery -> delivered`
-- Only admins change status (until a courier integration exists)
-- Every change adds a timeline entry and an audit log entry
-- Status never moves backward
-- Cancel allowed only before shipped; stock is restored with an inventory log entry
+`PENDING_PAYMENT -> CONFIRMED -> PROCESSING -> PACKED -> SHIPPED -> OUT_FOR_DELIVERY -> DELIVERED` (with `CANCELLED` allowed from `PENDING_PAYMENT`, `CONFIRMED`, `PROCESSING`, `PACKED`; `DELIVERED` and `CANCELLED` are terminal states).
+- Online orders start in `PENDING_PAYMENT` / `paymentStatus: PENDING` and confirm only after verified payment + atomic inventory allocation.
+- COD orders start in `CONFIRMED` / `paymentStatus: PENDING` (never marked `PAID` until `DELIVERED`) after COD eligibility + atomic inventory allocation.
+- Purchase snapshots (`orderNumber`, `user`, `customerSnapshot`, `shippingAddressSnapshot`, `items`, `pricingSnapshot`, `couponSnapshot`, `shippingSnapshot`, `policySnapshot`) are immutable after creation; `statusHistory` records chronological server-managed transitions.
 
 ## Return and Refund Flow
 

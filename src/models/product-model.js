@@ -4,6 +4,8 @@ import {
   ALLOWED_GST_PERCENTS,
   COLOR_HEX_REGEX,
   HSN_CODE_REGEX,
+  MAX_PRODUCT_DIMENSION_CM,
+  MAX_PRODUCT_WEIGHT_GRAMS,
   PRODUCT_FIT,
   PRODUCT_GENDER,
   SIZE_FORMAT_REGEX,
@@ -94,15 +96,58 @@ const variantSchema = new Schema(
       type: variantPriceOverrideSchema,
       default: null,
     },
+    weightGrams: {
+      type: Number,
+      default: null,
+      validate: {
+        validator: (val) =>
+          val === null ||
+          val === undefined ||
+          (Number.isSafeInteger(val) && val >= 1 && val <= MAX_PRODUCT_WEIGHT_GRAMS),
+        message: `Variant weightGrams must be a positive integer <= ${MAX_PRODUCT_WEIGHT_GRAMS}g or null`,
+      },
+    },
+    lengthCm: {
+      type: Number,
+      default: null,
+      validate: {
+        validator: (val) =>
+          val === null ||
+          val === undefined ||
+          (Number.isFinite(val) && val > 0 && val <= MAX_PRODUCT_DIMENSION_CM),
+        message: `Variant lengthCm must be a positive number <= ${MAX_PRODUCT_DIMENSION_CM}cm or null`,
+      },
+    },
+    widthCm: {
+      type: Number,
+      default: null,
+      validate: {
+        validator: (val) =>
+          val === null ||
+          val === undefined ||
+          (Number.isFinite(val) && val > 0 && val <= MAX_PRODUCT_DIMENSION_CM),
+        message: `Variant widthCm must be a positive number <= ${MAX_PRODUCT_DIMENSION_CM}cm or null`,
+      },
+    },
+    heightCm: {
+      type: Number,
+      default: null,
+      validate: {
+        validator: (val) =>
+          val === null ||
+          val === undefined ||
+          (Number.isFinite(val) && val > 0 && val <= MAX_PRODUCT_DIMENSION_CM),
+        message: `Variant heightCm must be a positive number <= ${MAX_PRODUCT_DIMENSION_CM}cm or null`,
+      },
+    },
   },
   { _id: true },
 );
 
-variantSchema.pre('validate', function (next) {
+variantSchema.pre('validate', function () {
   if (this.color) {
     this.colorKey = this.color.trim().toLowerCase();
   }
-  next();
 });
 
 const sizeChartItemSchema = new Schema(
@@ -237,6 +282,50 @@ const productSchema = new Schema(
     sizeChart: {
       type: [sizeChartItemSchema],
       default: [],
+    },
+    weightGrams: {
+      type: Number,
+      default: null,
+      validate: {
+        validator: (val) =>
+          val === null ||
+          val === undefined ||
+          (Number.isSafeInteger(val) && val >= 1 && val <= MAX_PRODUCT_WEIGHT_GRAMS),
+        message: `Product weightGrams must be a positive integer <= ${MAX_PRODUCT_WEIGHT_GRAMS}g or null`,
+      },
+    },
+    lengthCm: {
+      type: Number,
+      default: null,
+      validate: {
+        validator: (val) =>
+          val === null ||
+          val === undefined ||
+          (Number.isFinite(val) && val > 0 && val <= MAX_PRODUCT_DIMENSION_CM),
+        message: `Product lengthCm must be a positive number <= ${MAX_PRODUCT_DIMENSION_CM}cm or null`,
+      },
+    },
+    widthCm: {
+      type: Number,
+      default: null,
+      validate: {
+        validator: (val) =>
+          val === null ||
+          val === undefined ||
+          (Number.isFinite(val) && val > 0 && val <= MAX_PRODUCT_DIMENSION_CM),
+        message: `Product widthCm must be a positive number <= ${MAX_PRODUCT_DIMENSION_CM}cm or null`,
+      },
+    },
+    heightCm: {
+      type: Number,
+      default: null,
+      validate: {
+        validator: (val) =>
+          val === null ||
+          val === undefined ||
+          (Number.isFinite(val) && val > 0 && val <= MAX_PRODUCT_DIMENSION_CM),
+        message: `Product heightCm must be a positive number <= ${MAX_PRODUCT_DIMENSION_CM}cm or null`,
+      },
     },
     hsnCode: {
       type: String,

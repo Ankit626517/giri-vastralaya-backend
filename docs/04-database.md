@@ -19,19 +19,23 @@ MongoDB with Mongoose. All collections have created and updated timestamps. Core
 | sessions (or token records) | Refresh tokens and devices | user, token hash, device info, expiry, revoked flag (used for multi-device logout) |
 | categories | Category tree | name, slug (unique), parent, image key, active flag, sort order |
 | brands | Optional brands | name, slug, logo key |
-| products | Product catalog | title, slug (unique), description, category, brand, gender, fabric, fit, tags, image keys (thumb, medium, large), base price, discount price, size chart (per size: chest, waist, length), HSN code, GST percent, ratings summary, active flag |
-| variants (inside product) | Sellable units | color, size, SKU (unique), stock, price override (optional). Stock lives here |
+| products | Product catalog | title, slug (unique), description, category, brand, gender, fabric, fit, tags, image keys (thumb, medium, large), base price, discount price, size chart (per size: chest, waist, length), optional packed shipping attributes (weightGrams, lengthCm, widthCm, heightCm), HSN code, GST percent, ratings summary, active flag |
+| variants (inside product) | Sellable units | color, size, SKU (unique), stock, price override (optional), optional packed shipping attributes (weightGrams, lengthCm, widthCm, heightCm). Stock lives here |
 | inventory_logs | Stock history | product, variant SKU, change amount, reason (sale, return, cancel, manual, correction), reference (order or admin), actor, before and after |
 | carts | Shopping cart | user, items (product, variant SKU, quantity). No stored prices; price is live |
 | wishlists | Saved products | user, product list |
-| coupons | Discounts | code (unique), type (percent or flat), value, minimum order, maximum discount, expiry, total usage limit, per-user limit, used count, active flag |
-| coupon_usages | Who used what | coupon, user, order |
-| orders | Purchases | order number, user, items snapshot (title, image, variant, quantity, unit price paise), address snapshot, price breakdown (subtotal, discount, coupon, shipping, tax, total), payment method, payment status, order status, status timeline, idempotency key, invoice number |
+| coupons | Discounts | name, description, code (unique), type (percent or flat), value, minOrderAmount, maxDiscount, startsAt (UTC), expiresAt (UTC), totalUsageLimit (nullable), perUserLimit (nullable), usedCount, isActive, isDeleted, deletedAt, createdBy, updatedBy |
+| coupon_usages | Who used what | coupon, user, order (unique per coupon + order; created on order confirmation in Phase B-4) |
+| orders | Purchases | orderNumber (unique, GV-YYYYMMDD-NNNNNN), user, currency (INR), status (PENDING_PAYMENT..DELIVERED/CANCELLED), paymentStatus, paymentMethod (cod/online), immutable customerSnapshot, shippingAddressSnapshot, items snapshot, pricingSnapshot, couponSnapshot, shippingSnapshot, policySnapshot, cancellation, statusHistory, refundedAmount |
+| counters | Atomic sequences | `_id` (e.g. `order_number:YYYYMMDD` in IST), seq (safe integer) |
 | payments | Razorpay records | order, Razorpay order ID, payment ID, signature verified flag, status, amount, method, raw webhook event IDs processed |
 | returns | Return and exchange requests | order, item, reason, photo keys (private), type (return or exchange), refund method, bank or UPI details for COD refunds, status, timeline |
 | reviews | Ratings | user, product, order, rating, comment, photo keys, fit feedback (true to size, small, large), reviewer height and weight, hidden flag |
 | banners | Home banners | image key, link, position, active flag, sort order |
-| settings | Store Settings (single document) | free shipping limit, shipping charge, GST defaults, return window, COD limit, store name, store GSTIN, invoice prefix |
+| store_settings | Store Settings (single document) | singletonKey (unique), general (storeName, description, support contact, businessAddress, currency INR, timezone Asia/Kolkata), order (acceptOrders, min/maxOrderAmount, allowCancellation), shipping (standardShippingCharge, freeShippingEnabled, freeShippingThreshold), payment (codEnabled, onlinePaymentEnabled, codExtraCharge), returnPolicy, tax (legalBusinessName, gstRegistered, gstin, taxPricingMode), availability (maintenanceMode, maintenanceMessage), socialLinks, updatedBy |
+| shipping_zones | Delivery zones | name, code (unique), description, countryCode (IN), scope (pincodes, states, national), states, priority, isActive, isDeleted, deletedAt, createdBy, updatedBy |
+| shipping_pincodes | Pincode rules | pincode (unique, 6-digit Indian), city, district, state, countryCode (IN), shippingZone, isServiceable, codAvailable, isActive, createdBy, updatedBy |
+| shipping_rates | Zone shipping rates | shippingZone, name, code (unique per zone where isDeleted=false), deliveryType (standard, express), calculationType (flat, weight_based), baseCharge, weight step fields, freeShippingEligible, codAvailable, min/maxDeliveryDays, isActive, isDeleted |
 | admin_roles | RBAC | role name, permission list |
 | audit_logs | Admin action history | actor, action, entity, entity ID, before and after summary |
 | tickets | Support queries | user or email, subject, message, status |
@@ -53,9 +57,14 @@ MongoDB with Mongoose. All collections have created and updated timestamps. Core
 - products: slug unique, category, gender, price, active, created time, text index on title and tags and description
 - variants: SKU unique
 - carts: user unique
-- orders: user plus created time, order number unique, status, idempotency key unique
+- orders: `orderNumber` unique, `{ user, createdAt: -1 }`, `{ status, createdAt: -1 }`, `{ paymentStatus, createdAt: -1 }`
 - payments: Razorpay order ID, payment ID unique
-- coupons: code unique
+- coupons: code unique (global including soft-deleted), `{ isDeleted, isActive, startsAt, expiresAt, createdAt }`, `{ isDeleted, startsAt, _id }`, `{ isDeleted, expiresAt, _id }`
+- coupon_usages: `{ coupon, user, createdAt }`, `{ coupon, order }` unique
+- store_settings: `singletonKey` unique
+- shipping_zones: `code` unique, `{ isDeleted, isActive, scope, priority, _id }`, `{ isDeleted, isActive, states, priority }`
+- shipping_pincodes: `pincode` unique, `{ shippingZone, isActive, isServiceable }`, `{ state, city }`
+- shipping_rates: `{ shippingZone, code }` unique (partial `isDeleted: false`), `{ shippingZone, isDeleted, isActive, deliveryType }`
 - reviews: product plus created time, user plus product unique per order
 - inventory_logs: SKU plus created time
 - audit_logs: entity plus created time

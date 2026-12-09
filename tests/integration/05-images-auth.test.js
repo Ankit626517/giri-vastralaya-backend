@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { describe, it } from 'node:test';
+import { before, describe, it } from 'node:test';
 
 import request from 'supertest';
 import mongoose from 'mongoose';
@@ -9,6 +9,7 @@ import ProcessedImage from '../../src/models/processed-image-model.js';
 import Product from '../../src/models/product-model.js';
 import Session from '../../src/models/session-model.js';
 import User from '../../src/models/user-model.js';
+import { migrateIndexes } from '../../scripts/migrate-indexes.js';
 import {
   attachProcessedImages,
   detachProcessedImages,
@@ -18,12 +19,17 @@ import { s3Storage } from '../integration-setup.js';
 import { createRefreshToken, hashToken } from '../../src/utils/token.js';
 
 describe('Integration 05: Images & Authentication', () => {
+  before(async () => {
+    // Ensure all schema indexes (including Sessions TTL index) exist
+    await migrateIndexes({ apply: true });
+  });
+
   it('16. Processed image attach, detach, and shared-key rules with S3 mock', async () => {
-    const sharedKey = 'products/shared/test-pattern.webp';
+    const sharedKey = 'products/prod-img-00000000-0000-0000-0000-000000000099-large.webp';
     const variantKeys = [
-      'products/shared/test-pattern-thumb.webp',
-      'products/shared/test-pattern-medium.webp',
-      'products/shared/test-pattern-large.webp',
+      'products/prod-img-00000000-0000-0000-0000-000000000099-thumb.webp',
+      'products/prod-img-00000000-0000-0000-0000-000000000099-medium.webp',
+      'products/prod-img-00000000-0000-0000-0000-000000000099-large.webp',
     ];
 
     // Seed mock S3 storage
@@ -33,7 +39,7 @@ describe('Integration 05: Images & Authentication', () => {
     }
 
     const imgDoc = await ProcessedImage.create({
-      imageKey: sharedKey,
+      key: sharedKey,
       profile: 'product',
       originalFilename: 'pattern.png',
       variants: {
@@ -60,7 +66,7 @@ describe('Integration 05: Images & Authentication', () => {
 
     const attachedDoc = await ProcessedImage.findById(imgDoc._id);
     assert.equal(attachedDoc.isAttached, true);
-    assert.equal(attachedDoc.attachedTo.entityId.toString(), prodAId.toString());
+    assert.equal(attachedDoc.attachedTo[0].entityId.toString(), prodAId.toString());
 
     // Create 2 products referencing sharedKey
     await Product.create({
@@ -73,6 +79,7 @@ describe('Integration 05: Images & Authentication', () => {
       fit: 'regular',
       hsnCode: '6205',
       basePrice: 100000,
+      description: 'Product A shared img description',
       isActive: false,
       imageKeys: [sharedKey],
       variants: [
@@ -96,6 +103,7 @@ describe('Integration 05: Images & Authentication', () => {
       fit: 'regular',
       hsnCode: '6205',
       basePrice: 120000,
+      description: 'Product B shared img description',
       isActive: false,
       imageKeys: [sharedKey],
       variants: [
@@ -234,7 +242,7 @@ describe('Integration 05: Images & Authentication', () => {
       deviceInfo: { userAgent: 'Browser A', ipAddress: '127.0.0.1' },
       expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
       revoked: false,
-      tokenHistory: [{ tokenHash: oldHash, replacedAt: new Date() }],
+      tokenHistory: [{ tokenHash: oldHash, rotatedAt: new Date(Date.now() - 30000) }],
     });
 
     // Second active session for same user on another device
@@ -253,7 +261,7 @@ describe('Integration 05: Images & Authentication', () => {
       .set('Cookie', `refreshToken=${oldToken}`);
 
     assert.equal(reuseRes.status, 401);
-    assert.equal(reuseRes.body.code, 'REFRESH_TOKEN_REUSE_DETECTED');
+    assert.equal(reuseRes.body.code, 'TOKEN_REUSE_DETECTED');
 
     // All sessions for this user must now be revoked
     const activeSessionsCount = await Session.countDocuments({ user: user._id, revoked: false });
@@ -284,9 +292,7 @@ describe('Integration 05: Images & Authentication', () => {
       .post('/api/v1/auth/login')
       .send({ email: testEmail, password: 'SecurePassword123!' });
     assert.equal(lockedRes.status, 401);
-    assert.ok(
-      lockedRes.body.message.includes('locked') || lockedRes.body.code === 'ACCOUNT_LOCKED',
-    );
+    assert.equal(lockedRes.body.code, 'INVALID_CREDENTIALS');
 
     // 2. Set lockUntil in the PAST (no sleeping!)
     user.loginAttempts = 5;

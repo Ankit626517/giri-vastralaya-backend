@@ -5,12 +5,14 @@ import mongoose from 'mongoose';
 
 import { auditIndexes } from '../../scripts/audit-indexes.js';
 import { migrateIndexes } from '../../scripts/migrate-indexes.js';
+import Cart from '../../src/models/cart-model.js';
 import Category from '../../src/models/category-model.js';
 import InventoryLog from '../../src/models/inventory-log-model.js';
 import ProcessedImage from '../../src/models/processed-image-model.js';
 import Product from '../../src/models/product-model.js';
 import Session from '../../src/models/session-model.js';
 import User from '../../src/models/user-model.js';
+import Wishlist from '../../src/models/wishlist-model.js';
 import { verifyIntegrationUserPrivileges } from '../../src/utils/integration-safety-guard.js';
 
 describe('Integration 01: Handshake, Connection & Indexes', () => {
@@ -48,7 +50,7 @@ describe('Integration 01: Handshake, Connection & Indexes', () => {
   });
 
   it('3. migrate:indexes dry-run, apply, and in-sync audit on live Atlas cluster', async () => {
-    const models = [User, Session, Category, Product, ProcessedImage, InventoryLog];
+    const models = [User, Session, Category, Product, ProcessedImage, InventoryLog, Cart, Wishlist];
 
     // Ensure collections exist before indexing
     for (const model of models) {

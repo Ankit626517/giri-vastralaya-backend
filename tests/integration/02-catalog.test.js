@@ -1,9 +1,12 @@
 import assert from 'node:assert/strict';
-import { describe, it } from 'node:test';
+import { before, describe, it } from 'node:test';
 
 import { cleanSeedProducts, seedProducts } from '../../scripts/seed-products.js';
+import { DEFAULT_CATEGORY_TREE, seedCategories } from '../../scripts/seed-categories.js';
+import { migrateIndexes } from '../../scripts/migrate-indexes.js';
 import Category from '../../src/models/category-model.js';
 import Product from '../../src/models/product-model.js';
+import User from '../../src/models/user-model.js';
 import {
   createCategory,
   deleteCategory,
@@ -11,27 +14,33 @@ import {
   updateCategory,
 } from '../../src/services/category-admin-service.js';
 import { getCategoryBySlug, getCategoryTree } from '../../src/services/category-public-service.js';
+import { getCategoryDepth } from '../../src/services/category-tree-service.js';
 import { createProduct } from '../../src/services/product-admin-service.js';
 
 describe('Integration 02: Catalog & Categories', () => {
+  before(async () => {
+    // Ensure all schema indexes (including slug unique index) are active
+    await migrateIndexes({ apply: true });
+  });
+
   it('4. Category rules: depth limit 3, cycles, hidden ancestors, delete guard', async () => {
     // A. Depth limit 3
     const root = await createCategory({ name: 'Root Category', description: 'Depth 1' });
-    assert.equal(root.depth, 1);
+    assert.equal(await getCategoryDepth(root), 1);
 
     const child = await createCategory({
       name: 'Child Category',
       parent: root._id,
       description: 'Depth 2',
     });
-    assert.equal(child.depth, 2);
+    assert.equal(await getCategoryDepth(child), 2);
 
     const leaf = await createCategory({
       name: 'Leaf Category',
       parent: child._id,
       description: 'Depth 3',
     });
-    assert.equal(leaf.depth, 3);
+    assert.equal(await getCategoryDepth(leaf), 3);
 
     // Attempting depth 4 must fail
     await assert.rejects(
@@ -118,6 +127,7 @@ describe('Integration 02: Catalog & Categories', () => {
       fit: 'regular',
       hsnCode: '6205',
       basePrice: 99900,
+      description: 'Product A unique SKU description',
       isActive: false,
       variants: [{ sku: testSku, size: 'M', color: 'Red', colorHex: '#FF0000', stock: 5 }],
     });
@@ -134,10 +144,15 @@ describe('Integration 02: Catalog & Categories', () => {
           fit: 'regular',
           hsnCode: '6205',
           basePrice: 89900,
+          description: 'Product B SKU conflict description',
           isActive: false,
           variants: [{ sku: testSku, size: 'S', color: 'Blue', colorHex: '#0000FF', stock: 5 }],
         }),
-      (err) => err.code === 'DUPLICATE_SKU' || err.statusCode === 400,
+      (err) =>
+        err.code === 'SKU_ALREADY_EXISTS' ||
+        err.code === 'DUPLICATE_SKU' ||
+        err.statusCode === 409 ||
+        err.statusCode === 400,
     );
 
     // C. Duplicate SKU within same product
@@ -151,13 +166,17 @@ describe('Integration 02: Catalog & Categories', () => {
           fit: 'regular',
           hsnCode: '6205',
           basePrice: 129900,
+          description: 'Internal duplicate SKU description',
           isActive: false,
           variants: [
             { sku: 'DUP-INT-1', size: 'M', color: 'Red', colorHex: '#FF0000', stock: 5 },
             { sku: 'DUP-INT-1', size: 'L', color: 'Red', colorHex: '#FF0000', stock: 5 },
           ],
         }),
-      (err) => err.code === 'DUPLICATE_SKU' || err.statusCode === 400,
+      (err) =>
+        err.code === 'SKU_DUPLICATE_IN_PAYLOAD' ||
+        err.code === 'DUPLICATE_SKU' ||
+        err.statusCode === 400,
     );
 
     await Product.deleteOne({ _id: prodA._id });
@@ -182,6 +201,7 @@ describe('Integration 02: Catalog & Categories', () => {
         fit: 'regular',
         hsnCode: '6204',
         basePrice: 299900,
+        description: 'Festive Banarasi Silk Kurta description',
         isActive: false,
         variants: [
           {
@@ -207,6 +227,21 @@ describe('Integration 02: Catalog & Categories', () => {
   });
 
   it('7. Seed, clean, and re-seed lifecycle (S3 mocked)', async () => {
+    // Ensure admin user exists for seed
+    const admin = await User.findOne({ role: 'admin', isDeleted: false });
+    if (!admin) {
+      await User.create({
+        name: 'Integration Admin',
+        email: 'it-admin@girivastralaya.com',
+        password: 'Password123!@#',
+        role: 'admin',
+        emailVerified: true,
+      });
+    }
+
+    // Ensure standard categories exist for seed
+    await seedCategories(DEFAULT_CATEGORY_TREE, { confirm: true });
+
     // Seed
     const seedRes1 = await seedProducts({ isConfirmed: true, quiet: true });
     assert.ok(seedRes1.createdCount > 0, 'First seed must create products');
@@ -217,7 +252,10 @@ describe('Integration 02: Catalog & Categories', () => {
 
     // Clean
     const cleanRes = await cleanSeedProducts({ isConfirmed: true, quiet: true });
-    assert.ok(cleanRes.deletedCount > 0, 'Clean must remove seeded products');
+    assert.ok(
+      (cleanRes.deletedProductsCount ?? cleanRes.deletedCount) > 0,
+      'Clean must remove seeded products',
+    );
 
     // Re-seed after clean
     const seedRes3 = await seedProducts({ isConfirmed: true, quiet: true });

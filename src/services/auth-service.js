@@ -187,7 +187,7 @@ export const refreshUserSession = async ({ refreshToken, deviceInfo }) => {
           },
         },
       },
-      { new: true },
+      { returnDocument: 'after' },
     );
 
     if (updatedSession) {

@@ -146,7 +146,7 @@ export const revokeUserSession = async ({ userId, sessionId, currentRefreshToken
   const session = await Session.findOneAndUpdate(
     { _id: sessionId, user: userId, revoked: false },
     { $set: { revoked: true } },
-    { new: true },
+    { returnDocument: 'after' },
   );
 
   if (!session) {

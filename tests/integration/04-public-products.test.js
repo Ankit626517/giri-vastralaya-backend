@@ -5,6 +5,7 @@ import mongoose from 'mongoose';
 
 import Category from '../../src/models/category-model.js';
 import Product from '../../src/models/product-model.js';
+import { migrateIndexes } from '../../scripts/migrate-indexes.js';
 import { createCategory, toggleCategoryActive } from '../../src/services/category-admin-service.js';
 import { listProductsPublic } from '../../src/services/product-public-service.js';
 
@@ -15,6 +16,9 @@ describe('Integration 04: Public Products & Indexes', () => {
   const createdProductIds = [];
 
   before(async () => {
+    // Ensure all schema indexes are applied to the database
+    await migrateIndexes({ apply: true });
+
     // Setup categories
     rootCat = await createCategory({ name: 'Apparel Pub', description: 'Root' });
     leafCat = await createCategory({
@@ -56,6 +60,9 @@ describe('Integration 04: Public Products & Indexes', () => {
       if (i === 20) title = 'Pure Handwoven Chanderi Kurta';
       if (i === 30) title = 'Royal Silk Festive Kurta Set';
 
+      const deterministicId = `00000000-0000-0000-0000-${String(i + 1).padStart(12, '0')}`;
+      const mockImageKey = `products/prod-img-${deterministicId}-large.webp`;
+
       bulkDocs.push({
         _id: new mongoose.Types.ObjectId(),
         title,
@@ -73,8 +80,8 @@ describe('Integration 04: Public Products & Indexes', () => {
         tags: ['generated', 'festive'],
         isActive: true,
         isDeleted: false,
-        imageKeys: ['products/mock/test.webp'],
-        primaryImageKey: 'products/mock/test.webp',
+        imageKeys: [mockImageKey],
+        primaryImageKey: mockImageKey,
         variants: [
           {
             _id: new mongoose.Types.ObjectId(),
@@ -122,8 +129,9 @@ describe('Integration 04: Public Products & Indexes', () => {
     });
     assert.ok(filteredRes.products.length > 0);
     for (const p of filteredRes.products) {
-      const match = p.variants?.some((v) => v.size === 'M' && v.colorKey === 'navy-blue');
-      assert.ok(match, 'Variant must match size M and colorKey navy-blue');
+      const match =
+        p.sizes?.includes('M') && p.colors?.some((c) => c.name.toLowerCase().includes('navy'));
+      assert.ok(match, 'Public card must contain size M and Navy Blue');
     }
 
     // B. Price range filter
@@ -134,8 +142,8 @@ describe('Integration 04: Public Products & Indexes', () => {
     });
     assert.ok(priceRes.products.length > 0);
     for (const p of priceRes.products) {
-      assert.ok(p.minEffectivePrice <= 150000);
-      assert.ok(p.maxEffectivePrice >= 120000);
+      assert.ok(p.minPrice <= 150000);
+      assert.ok(p.maxPrice >= 120000);
     }
 
     // C. Pagination without gaps or duplicates
@@ -144,9 +152,9 @@ describe('Integration 04: Public Products & Indexes', () => {
     assert.equal(page1.products.length, 10);
     assert.equal(page2.products.length, 10);
 
-    const idsPage1 = new Set(page1.products.map((p) => p._id.toString()));
+    const idsPage1 = new Set(page1.products.map((p) => (p.id || p._id).toString()));
     for (const p of page2.products) {
-      assert.ok(!idsPage1.has(p._id.toString()), 'No duplicates across pagination pages');
+      assert.ok(!idsPage1.has((p.id || p._id).toString()), 'No duplicates across pagination pages');
     }
 
     // D. Hidden category filtering: product in inactive category is hidden
@@ -162,6 +170,7 @@ describe('Integration 04: Public Products & Indexes', () => {
     assert.equal(card.costPrice, undefined);
     assert.equal(card.__v, undefined);
     assert.equal(card.isDeleted, undefined);
+    assert.equal(card.variants, undefined);
   });
 
   it('14. Explain checks on 200 products: 0 COLLSCAN and 0 in-memory blocking sort', async () => {

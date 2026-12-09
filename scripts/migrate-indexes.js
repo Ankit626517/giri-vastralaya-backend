@@ -8,6 +8,17 @@ import Category from '../src/models/category-model.js';
 import Product from '../src/models/product-model.js';
 import ProcessedImage from '../src/models/processed-image-model.js';
 import InventoryLog from '../src/models/inventory-log-model.js';
+import InventoryReservation from '../src/models/inventory-reservation-model.js';
+import Cart from '../src/models/cart-model.js';
+import Counter from '../src/models/counter-model.js';
+import Coupon from '../src/models/coupon-model.js';
+import CouponUsage from '../src/models/coupon-usage-model.js';
+import Order from '../src/models/order-model.js';
+import ShippingPincode from '../src/models/shipping-pincode-model.js';
+import ShippingRate from '../src/models/shipping-rate-model.js';
+import ShippingZone from '../src/models/shipping-zone-model.js';
+import StoreSettings from '../src/models/store-settings-model.js';
+import Wishlist from '../src/models/wishlist-model.js';
 import logger from '../src/utils/logger.js';
 
 export const migrateIndexes = async (options = {}) => {
@@ -28,6 +39,17 @@ export const migrateIndexes = async (options = {}) => {
     { name: 'Product', model: Product },
     { name: 'ProcessedImage', model: ProcessedImage },
     { name: 'InventoryLog', model: InventoryLog },
+    { name: 'Cart', model: Cart },
+    { name: 'Wishlist', model: Wishlist },
+    { name: 'Coupon', model: Coupon },
+    { name: 'CouponUsage', model: CouponUsage },
+    { name: 'StoreSettings', model: StoreSettings },
+    { name: 'ShippingZone', model: ShippingZone },
+    { name: 'ShippingPincode', model: ShippingPincode },
+    { name: 'ShippingRate', model: ShippingRate },
+    { name: 'Counter', model: Counter },
+    { name: 'Order', model: Order },
+    { name: 'InventoryReservation', model: InventoryReservation },
   ];
 
   if (!isApply) {

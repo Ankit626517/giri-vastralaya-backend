@@ -305,6 +305,13 @@ export const applyProductVariantStockUpdate = async (params) => {
         sku: incoming.sku,
         stock: existing.stock, // Preserve existing stock
         priceOverride: incoming.priceOverride ?? null,
+        weightGrams:
+          incoming.weightGrams !== undefined
+            ? incoming.weightGrams
+            : (existing.weightGrams ?? null),
+        lengthCm: incoming.lengthCm !== undefined ? incoming.lengthCm : (existing.lengthCm ?? null),
+        widthCm: incoming.widthCm !== undefined ? incoming.widthCm : (existing.widthCm ?? null),
+        heightCm: incoming.heightCm !== undefined ? incoming.heightCm : (existing.heightCm ?? null),
       });
 
       matchedExistingIds.add(existing._id.toString());

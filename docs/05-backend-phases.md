@@ -116,19 +116,19 @@ Steps:
 5. Guest cart merge on login
 6. Wishlist add, remove, list
 7. Address CRUD, default address, pincode validation
-8. Coupon model and admin CRUD
-9. Apply coupon API (minimum order, maximum discount, expiry, usage limit, per-user limit)
-10. Store Settings collection and admin API (free shipping limit, shipping charge, GST, return window, COD limit)
-11. Shipping charge calculation based on settings
-12. Pincode serviceability API and estimated delivery date
-13. Price calculation service: subtotal, discount, coupon, shipping, tax, final total, with GST inclusive or exclusive decision and tax breakup (ask the owner which)
+8. Coupon model and admin CRUD (C3.4: name, description, unique normalized code, mandatory UTC `startsAt`/`expiresAt` with IST `+05:30` display, dynamic lifecycle status, usage limits, safe search/filter/sort, soft delete)
+9. Apply/validate coupon API (C3.4: `POST /api/v1/coupons/validate` using authoritative server-side cart subtotal, minimum order, maximum discount, `startsAt <= now < expiresAt`, usage limit, per-user limit; read-only preview without consuming usage)
+10. Store Settings collection and admin/public APIs (C3.5: singleton `store_settings` with `general`, `order`, `shipping`, `payment`, `returnPolicy`, `tax`, `availability`, `socialLinks`, optimistic concurrency `version`, safe read-only defaults, allowlisted `GET /api/v1/store/settings`, and reusable domain getters)
+11. Shipping charge calculation based on settings (C3.6: `ShippingZone`, `ShippingRate` flat & weight-based formulas, coupon-adjusted free shipping threshold, and `POST /api/v1/shipping/quote` preview)
+12. Pincode serviceability API and estimated delivery date (C3.6: `ShippingPincode`, bulk CSV import with dry-run, blocked pincode override, `GET /api/v1/shipping/serviceability/:pincode` with delivery methods, min/max delivery days, and effective COD availability)
+13. Price calculation service: subtotal, discount, coupon, shipping, tax, final total, with GST inclusive or exclusive decision and tax breakup (C3.7: `price-calculation-service.js` + `POST /api/v1/checkout/preview` using single cart snapshot, integer paise arithmetic, largest-remainder line coupon allocation, discounted-subtotal order limits, payment method surcharge, and inclusive/exclusive tax readiness checks)
 
 Rules:
 - Server calculates every price; never trust the client
 - Cart stores no prices, only product, variant, quantity
 - Coupon is only validated here; marked used only when the order is confirmed
 
-Done When: out-of-stock items cannot be added, quantity cannot exceed stock, coupon rules apply correctly, totals are right.
+Done When: out-of-stock items cannot be added, quantity cannot exceed stock, coupon rules apply correctly, totals are right. (Phase B-3 C3.1–C3.7 complete; awaiting owner confirmation before Phase B-4.)
 Frontend gets: cart, wishlist, address book, coupon box.
 
 ---
@@ -140,8 +140,8 @@ Frontend gets: cart, wishlist, address book, coupon box.
 **Tech:** Razorpay, MongoDB transactions, PDF generation.
 
 Steps:
-1. Order model with snapshots, price breakdown, statuses, timeline
-2. Create order from cart (re-validate everything: cart, address, stock, price)
+1. Order model with snapshots, price breakdown, statuses, timeline (C4.1: `Order` & `Counter` models, `GV-YYYYMMDD-NNNNNN` IST atomic counter, immutable purchase/address/policy/pricing snapshots, separated order & payment state machines, `statusHistory` audit trail, and pricing snapshot validation utilities — no placement API yet)
+2. Create order from cart (C4.2 final validation layer: `validateCheckoutForOrder` + `POST /api/v1/checkout/validate` with canonical SHA-256 `checkoutFingerprint`, `409 CHECKOUT_CHANGED` conflict detection, and detached `orderContext` snapshot preparation; C4.3+ will add atomic stock/coupon reservation & order persistence)
 3. Idempotency key on order creation
 4. Razorpay: create order API
 5. Razorpay: verify signature API

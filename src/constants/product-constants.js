@@ -53,6 +53,10 @@ export const DEFAULT_APPAREL_GST_RULE = {
 // Product image constraints
 export const MAX_PRODUCT_IMAGES = 8;
 
+// Optional packed shipping attribute bounds (grams and centimeters)
+export const MAX_PRODUCT_WEIGHT_GRAMS = 100_000; // 100 kg
+export const MAX_PRODUCT_DIMENSION_CM = 500; // 500 cm
+
 // Public listing rules
 export const PRODUCT_NEW_THRESHOLD_DAYS = 30;
 export const PRODUCT_LOW_STOCK_THRESHOLD = 5;

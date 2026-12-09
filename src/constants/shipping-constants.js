@@ -1,0 +1,69 @@
+export const SHIPPING_ZONE_SCOPES = {
+  PINCODES: 'pincodes',
+  STATES: 'states',
+  NATIONAL: 'national',
+};
+
+export const SHIPPING_ZONE_SCOPE_VALUES = Object.values(SHIPPING_ZONE_SCOPES);
+
+export const DELIVERY_TYPES = {
+  STANDARD: 'standard',
+  EXPRESS: 'express',
+};
+
+export const DELIVERY_TYPE_VALUES = Object.values(DELIVERY_TYPES);
+
+export const CALCULATION_TYPES = {
+  FLAT: 'flat',
+  WEIGHT_BASED: 'weight_based',
+};
+
+export const CALCULATION_TYPE_VALUES = Object.values(CALCULATION_TYPES);
+
+export const SUPPORTED_COUNTRY_CODE = 'IN';
+
+export const INDIAN_PINCODE_REGEX = /^[1-9][0-9]{5}$/;
+export const SHIPPING_CODE_REGEX = /^[A-Z0-9_-]{2,32}$/;
+
+export const MAX_MONETARY_PAISE = 100_000_000;
+export const MAX_WEIGHT_GRAMS = 100_000; // 100 kg
+export const MAX_DELIVERY_DAYS = 60;
+export const MAX_ZONE_PRIORITY = 10_000;
+
+export const MAX_BULK_CSV_SIZE_BYTES = 2 * 1024 * 1024; // 2 MB
+export const MAX_BULK_CSV_ROWS = 5000;
+
+export const DEFAULT_SHIPPING_PAGE = 1;
+export const DEFAULT_SHIPPING_LIMIT = 20;
+export const MAX_SHIPPING_LIMIT = 100;
+
+export const SERVER_MANAGED_SHIPPING_FIELDS = [
+  'isDeleted',
+  'deletedAt',
+  'createdBy',
+  'updatedBy',
+  'createdAt',
+  'updatedAt',
+];
+
+export default {
+  SHIPPING_ZONE_SCOPES,
+  SHIPPING_ZONE_SCOPE_VALUES,
+  DELIVERY_TYPES,
+  DELIVERY_TYPE_VALUES,
+  CALCULATION_TYPES,
+  CALCULATION_TYPE_VALUES,
+  SUPPORTED_COUNTRY_CODE,
+  INDIAN_PINCODE_REGEX,
+  SHIPPING_CODE_REGEX,
+  MAX_MONETARY_PAISE,
+  MAX_WEIGHT_GRAMS,
+  MAX_DELIVERY_DAYS,
+  MAX_ZONE_PRIORITY,
+  MAX_BULK_CSV_SIZE_BYTES,
+  MAX_BULK_CSV_ROWS,
+  DEFAULT_SHIPPING_PAGE,
+  DEFAULT_SHIPPING_LIMIT,
+  MAX_SHIPPING_LIMIT,
+  SERVER_MANAGED_SHIPPING_FIELDS,
+};

@@ -58,6 +58,7 @@ Step numbers below refer to the numbered steps of that phase in `docs/05-backend
 | C2.5 | 8 and 9 (public list, filters, sort, pagination, search) | Filters, sort, search, pagination work together |
 | C2.6 | 10 to 12 (detail, related, home data) | Product detail, related products, trending, new arrivals respond correctly |
 | C2.7 | 13 to 15 (inventory log design, soft delete and index review, seed) | Seed creates 20 to 30 products; indexes exist |
+| C2.8 | Integration tests against real MongoDB Atlas test database | 19/19 Atlas integration tests passing; clean unit isolation |
 
 ### Phase B-3: Shopping
 

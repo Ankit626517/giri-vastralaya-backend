@@ -4,6 +4,8 @@ import { AppError } from '../utils/app-error.js';
 
 export const INVENTORY_LOG_REASONS = [
   'sale',
+  'reservation',
+  'release',
   'return',
   'cancel',
   'manual',

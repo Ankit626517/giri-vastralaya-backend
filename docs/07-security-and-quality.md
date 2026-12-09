@@ -18,7 +18,7 @@ This file is the checklist the agent applies to every step and the final review 
 
 - [ ] `protect` on every private route
 - [ ] Role and permission checks on every admin route
-- [ ] Users can only read and change their own cart, orders, addresses, reviews, returns
+- [x] Users can only read and change their own cart, orders, addresses, reviews, returns (shipping quote enforces address ownership and never trusts client subtotal, discount, weight, or shipping charge)
 - [ ] Blocked users cannot log in or use tokens
 - [ ] Admin actions are written to the audit log
 
@@ -27,14 +27,14 @@ This file is the checklist the agent applies to every step and the final review 
 - [ ] Zod validation on body, query, and params for every route
 - [ ] Input sanitizing against NoSQL injection and parameter pollution
 - [ ] Pagination limits capped
-- [ ] Responses never include password hashes, tokens, internal flags, or stack traces
+- [x] Responses never include password hashes, tokens, internal flags, or stack traces (public store settings use an explicit allowlist excluding internal/tax/audit fields)
 - [ ] Uploaded file type and size enforced when the signed URL is created
 - [ ] CORS allows only the real frontend origins
 
 ## Money and Inventory
 
-- [ ] All money in integer paise
-- [ ] Server-side price calculation only
+- [x] All money in integer paise
+- [x] Server-side price calculation only (centralized `price-calculation-service.js` + `checkout-validation-service.js` with `POST /api/v1/checkout/preview` and `POST /api/v1/checkout/validate` rejecting client-submitted prices, weights, discounts, shipping charges, taxes, and totals, and detecting stale checkouts via `409 CHECKOUT_CHANGED`)
 - [ ] Atomic conditional stock decrement inside a transaction
 - [ ] Idempotency on order creation and payment events
 - [ ] Razorpay payment and webhook signatures verified

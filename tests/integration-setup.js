@@ -246,6 +246,7 @@ await mongoose.connect(rawIntegrationUri, {
   dbName: integrationDbName,
   autoIndex: false,
   autoCreate: false,
+  monitorCommands: true,
 });
 
 // 7. Command Monitoring

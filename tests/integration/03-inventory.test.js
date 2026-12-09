@@ -74,6 +74,7 @@ describe('Integration 03: Inventory & Concurrency', () => {
       fit: 'regular',
       hsnCode: '6205',
       basePrice: 150000,
+      description: 'Optimistic Concurrency Product Description',
       isActive: false,
       variants: [
         { sku: `OCC-SKU-${Date.now()}`, size: 'M', color: 'Blue', colorHex: '#0000FF', stock: 10 },
@@ -123,6 +124,7 @@ describe('Integration 03: Inventory & Concurrency', () => {
       fit: 'regular',
       hsnCode: '6205',
       basePrice: 120000,
+      description: 'Absolute Stock Chain Product Description',
       isActive: false,
       variants: [
         { sku: `ABS-SKU-${Date.now()}`, size: 'L', color: 'Grey', colorHex: '#808080', stock: 10 },
@@ -170,6 +172,7 @@ describe('Integration 03: Inventory & Concurrency', () => {
         fit: 'regular',
         hsnCode: '6205',
         basePrice: 99900,
+        description: 'Race Decrement Product Description',
         isActive: false,
         variants: [
           {
@@ -237,6 +240,7 @@ describe('Integration 03: Inventory & Concurrency', () => {
       fit: 'regular',
       hsnCode: '6205',
       basePrice: 89900,
+      description: 'Rollback Test Product Description',
       isActive: false,
       variants: [
         {

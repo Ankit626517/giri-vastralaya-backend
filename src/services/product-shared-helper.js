@@ -57,7 +57,7 @@ export const saveProductWithSlugRetry = async (productDoc, baseSlug) => {
   let attempts = 0;
   let counter = 1;
 
-  while (attempts < 10) {
+  while (attempts < 25) {
     try {
       return await productDoc.save();
     } catch (error) {
