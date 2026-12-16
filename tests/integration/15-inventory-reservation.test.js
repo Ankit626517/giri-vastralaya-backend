@@ -77,7 +77,7 @@ describe('Integration 15: Inventory Reservation, Concurrency & Transaction Rollb
 
   after(async () => {
     await InventoryReservation.deleteMany({});
-    await InventoryLog.deleteMany({ product: { $in: createdProductIds } });
+    await InventoryLog.collection.deleteMany({ product: { $in: createdProductIds } });
     await Product.deleteMany({ _id: { $in: createdProductIds } });
     await Category.deleteMany({ _id: { $in: createdCategoryIds } });
     await User.deleteMany({ _id: { $in: createdUserIds } });

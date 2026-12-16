@@ -1,6 +1,8 @@
 import mongoose from 'mongoose';
 
+import { RESERVATION_STATUSES } from '../constants/inventory-reservation-constants.js';
 import InventoryLog from '../models/inventory-log-model.js';
+import InventoryReservation from '../models/inventory-reservation-model.js';
 import Product from '../models/product-model.js';
 import { AppError } from '../utils/app-error.js';
 import logger from '../utils/logger.js';
@@ -329,7 +331,8 @@ export const applyProductVariantStockUpdate = async (params) => {
     }
   }
 
-  // Ensure removed variants have stock === 0
+  // Ensure removed variants have stock === 0 and no active inventory reservations
+  const removedVariantIds = [];
   for (const ev of existingVariants) {
     if (!matchedExistingIds.has(ev._id.toString())) {
       if (ev.stock > 0) {
@@ -339,6 +342,23 @@ export const applyProductVariantStockUpdate = async (params) => {
           'CANNOT_REMOVE_VARIANT_WITH_STOCK',
         );
       }
+      removedVariantIds.push(ev._id);
+    }
+  }
+
+  if (removedVariantIds.length > 0 && mongoose.connection?.readyState === 1) {
+    const activeReservation = await InventoryReservation.findOne({
+      status: RESERVATION_STATUSES.ACTIVE,
+      'items.variantId': { $in: removedVariantIds },
+    })
+      .select('_id')
+      .lean();
+    if (activeReservation) {
+      throw new AppError(
+        'Cannot remove or replace a variant that has active inventory reservations',
+        409,
+        'VARIANT_HAS_ACTIVE_RESERVATION',
+      );
     }
   }
 

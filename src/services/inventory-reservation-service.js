@@ -7,6 +7,7 @@ import {
   RESERVATION_STATUSES,
 } from '../constants/inventory-reservation-constants.js';
 import InventoryReservation from '../models/inventory-reservation-model.js';
+import Order from '../models/order-model.js';
 import { AppError } from '../utils/app-error.js';
 import logger from '../utils/logger.js';
 import { applyProductVariantStockUpdate } from './product-stock-service.js';
@@ -68,6 +69,29 @@ const consolidateAndSortItems = (items) => {
   );
 };
 
+const itemsMatchReservation = (existingItems = [], normalizedItems = []) => {
+  if (existingItems.length !== normalizedItems.length) return false;
+  const sortKey = (i) =>
+    `${i.product?.toString()}:${i.variantId?.toString()}:${i.sku}:${i.quantity}`;
+  const existingSorted = existingItems.map(sortKey).sort();
+  const incomingSorted = normalizedItems.map(sortKey).sort();
+  return existingSorted.every((val, idx) => val === incomingSorted[idx]);
+};
+
+const assertReservationIdempotencyMatch = (existing, { orderId, userId, normalizedItems }) => {
+  if (
+    existing.user?.toString() !== userId.toString() ||
+    existing.order?.toString() !== orderId.toString() ||
+    !itemsMatchReservation(existing.items, normalizedItems)
+  ) {
+    throw new AppError(
+      'Idempotency key or order conflicts with an existing inventory reservation',
+      409,
+      'RESERVATION_IDEMPOTENCY_CONFLICT',
+    );
+  }
+};
+
 /**
  * Atomically reserves inventory for an order inside a MongoDB transaction.
  * Idempotent by orderId and idempotencyKey.
@@ -107,6 +131,11 @@ export const reserveInventoryForOrder = async ({
   ).lean();
 
   if (existingPre) {
+    assertReservationIdempotencyMatch(existingPre, {
+      orderId,
+      userId,
+      normalizedItems,
+    });
     return { reservation: existingPre, alreadyReserved: true };
   }
 
@@ -120,6 +149,11 @@ export const reserveInventoryForOrder = async ({
       ).lean();
 
       if (existingInTx) {
+        assertReservationIdempotencyMatch(existingInTx, {
+          orderId,
+          userId,
+          normalizedItems,
+        });
         return { reservation: existingInTx, alreadyReserved: true };
       }
 
@@ -163,6 +197,11 @@ export const reserveInventoryForOrder = async ({
         $or: [{ order: orderId }, { idempotencyKey: trimmedKey }],
       }).lean();
       if (existingAfterRace) {
+        assertReservationIdempotencyMatch(existingAfterRace, {
+          orderId,
+          userId,
+          normalizedItems,
+        });
         return { reservation: existingAfterRace, alreadyReserved: true };
       }
     }
@@ -174,12 +213,20 @@ export const reserveInventoryForOrder = async ({
  * Permanently commits an ACTIVE inventory reservation (e.g. upon confirmed payment).
  * Idempotent if already COMMITTED.
  */
-export const commitInventoryReservation = async ({ orderId, session: callerSession = null }) => {
+export const commitInventoryReservation = async ({
+  orderId,
+  now = new Date(),
+  session: callerSession = null,
+}) => {
   const sessionOpt = callerSession ? { session: callerSession } : {};
 
   const committed = await InventoryReservation.findOneAndUpdate(
-    { order: orderId, status: RESERVATION_STATUSES.ACTIVE },
-    { $set: { status: RESERVATION_STATUSES.COMMITTED, committedAt: new Date() } },
+    {
+      order: orderId,
+      status: RESERVATION_STATUSES.ACTIVE,
+      expiresAt: { $gt: now },
+    },
+    { $set: { status: RESERVATION_STATUSES.COMMITTED, committedAt: now } },
     { returnDocument: 'after', ...sessionOpt },
   ).lean();
 
@@ -193,6 +240,13 @@ export const commitInventoryReservation = async ({ orderId, session: callerSessi
   }
   if (existing.status === RESERVATION_STATUSES.COMMITTED) {
     return { reservation: existing, alreadyCommitted: true };
+  }
+  if (existing.status === RESERVATION_STATUSES.ACTIVE && existing.expiresAt <= now) {
+    throw new AppError(
+      'Inventory reservation has expired and cannot be committed',
+      409,
+      'RESERVATION_EXPIRED',
+    );
   }
 
   throw new AppError(
@@ -304,6 +358,14 @@ export const releaseExpiredReservations = async ({
 
   for (const doc of expiredDocs) {
     try {
+      // Never independently release an order-linked reservation when an Order record exists;
+      // route linked expirations through coordinated pending-order expiry orchestration.
+      const linkedOrder = await Order.findById(doc.order).select('_id').lean();
+      if (linkedOrder) {
+        skippedCount += 1;
+        continue;
+      }
+
       const res = await releaseInventoryReservation({
         orderId: doc.order,
         reason: 'reservation_expired',

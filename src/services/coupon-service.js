@@ -2,6 +2,7 @@ import {
   COUPON_LIFECYCLE_STATUS,
   COUPON_SORT_FIELDS,
   COUPON_TYPES,
+  COUPON_USAGE_STATUSES,
   DEFAULT_COUPON_LIMIT,
   DEFAULT_COUPON_PAGE,
   IST_TIMEZONE,
@@ -79,11 +80,11 @@ export const deriveCouponStatus = (coupon, currentTime = new Date()) => {
     return COUPON_LIFECYCLE_STATUS.SCHEDULED;
   }
 
-  const usedCount = coupon.usedCount ?? 0;
+  const effectiveUsedCount = (coupon.usedCount ?? 0) + (coupon.reservedCount ?? 0);
   if (
     coupon.totalUsageLimit !== null &&
     coupon.totalUsageLimit !== undefined &&
-    usedCount >= coupon.totalUsageLimit
+    effectiveUsedCount >= coupon.totalUsageLimit
   ) {
     return COUPON_LIFECYCLE_STATUS.USAGE_EXHAUSTED;
   }
@@ -160,9 +161,10 @@ const validateMergedCouponState = ({
 export const formatCoupon = (coupon, currentTime = new Date()) => {
   const doc = coupon?.toObject ? coupon.toObject() : coupon;
   const usedCount = doc.usedCount ?? 0;
+  const reservedCount = doc.reservedCount ?? 0;
   const totalUsageLimit = doc.totalUsageLimit ?? null;
   const remainingUsageCount =
-    totalUsageLimit === null ? null : Math.max(0, totalUsageLimit - usedCount);
+    totalUsageLimit === null ? null : Math.max(0, totalUsageLimit - (usedCount + reservedCount));
 
   return {
     id: doc._id.toString(),
@@ -180,6 +182,7 @@ export const formatCoupon = (coupon, currentTime = new Date()) => {
     totalUsageLimit,
     perUserLimit: doc.perUserLimit ?? null,
     usedCount,
+    reservedCount,
     remainingUsageCount,
     effectiveStatus: deriveCouponStatus(doc, currentTime),
     isActive: doc.isActive,
@@ -294,14 +297,20 @@ export const listCouponsAdmin = async ({
     filter.expiresAt = { $gt: now };
     filter.startsAt = { $lte: now };
     filter.totalUsageLimit = { $ne: null };
-    filter.$expr = { $gte: ['$usedCount', '$totalUsageLimit'] };
+    filter.$expr = {
+      $gte: [{ $add: ['$usedCount', { $ifNull: ['$reservedCount', 0] }] }, '$totalUsageLimit'],
+    };
   } else if (status === 'active') {
     filter.isActive = true;
     filter.startsAt = { $lte: now };
     filter.expiresAt = { $gt: now };
     filter.$or = [
       { totalUsageLimit: null },
-      { $expr: { $lt: ['$usedCount', '$totalUsageLimit'] } },
+      {
+        $expr: {
+          $lt: [{ $add: ['$usedCount', { $ifNull: ['$reservedCount', 0] }] }, '$totalUsageLimit'],
+        },
+      },
     ];
   }
 
@@ -357,7 +366,7 @@ export const updateCoupon = async (couponId, updates, adminId) => {
     startsAt: mergedStartsAt,
     expiresAt: mergedExpiresAt,
     totalUsageLimit: mergedTotalUsageLimit,
-    usedCount: existing.usedCount,
+    usedCount: (existing.usedCount ?? 0) + (existing.reservedCount ?? 0),
   });
 
   if (updates.name !== undefined) existing.name = updates.name;
@@ -411,9 +420,15 @@ export const validateCouponForCustomer = async ({
   code,
   currentTime,
   preloadedCart = null,
+  session = null,
 }) => {
+  const sessionOpt = session ? { session } : undefined;
   const normalizedCode = normalizeCouponCode(code);
-  const coupon = await Coupon.findOne({ code: normalizedCode, isDeleted: false }).lean();
+  const coupon = await Coupon.findOne(
+    { code: normalizedCode, isDeleted: false },
+    null,
+    sessionOpt,
+  ).lean();
 
   if (!coupon) {
     throw new AppError('Coupon not found', 404, 'COUPON_NOT_FOUND');
@@ -442,7 +457,7 @@ export const validateCouponForCustomer = async ({
     );
   }
 
-  const cart = preloadedCart || (await getCartWithLivePrices(userId));
+  const cart = preloadedCart || (await getCartWithLivePrices(userId, { session }));
 
   if (!cart.items || cart.items.length === 0) {
     throw new AppError('Your cart is empty', 400, 'CART_EMPTY');
@@ -467,10 +482,14 @@ export const validateCouponForCustomer = async ({
   }
 
   if (coupon.perUserLimit !== null && coupon.perUserLimit !== undefined) {
-    const userUsageCount = await CouponUsage.countDocuments({
-      coupon: coupon._id,
-      user: userId,
-    });
+    const userUsageCount = await CouponUsage.countDocuments(
+      {
+        coupon: coupon._id,
+        user: userId,
+        status: { $nin: [COUPON_USAGE_STATUSES.RELEASED, COUPON_USAGE_STATUSES.EXPIRED] },
+      },
+      sessionOpt,
+    );
 
     if (userUsageCount >= coupon.perUserLimit) {
       throw new AppError(

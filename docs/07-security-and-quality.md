@@ -35,11 +35,11 @@ This file is the checklist the agent applies to every step and the final review 
 
 - [x] All money in integer paise
 - [x] Server-side price calculation only (centralized `price-calculation-service.js` + `checkout-validation-service.js` with `POST /api/v1/checkout/preview` and `POST /api/v1/checkout/validate` rejecting client-submitted prices, weights, discounts, shipping charges, taxes, and totals, and detecting stale checkouts via `409 CHECKOUT_CHANGED`)
-- [ ] Atomic conditional stock decrement inside a transaction
-- [ ] Idempotency on order creation and payment events
+- [x] Atomic conditional stock decrement inside a transaction (`applyProductVariantStockUpdate` + `inventory-reservation-service.js` with `InventoryReservation` holds, deterministic item ordering, and multi-item rollback)
+- [x] Idempotency on order creation and payment events (`OrderIdempotency` scoped by `{ user, key }` with `requestHash` conflict detection on `POST /api/v1/orders`; payment/webhook idempotency in C4.6)
 - [ ] Razorpay payment and webhook signatures verified
 - [ ] Webhook events processed once
-- [ ] Every stock change has an inventory log entry
+- [x] Every stock change has an inventory log entry (`InventoryLog` append-only records for `sale`, `return`, `cancel`, `manual`, `correction`, `reservation`, `release`)
 - [ ] Reconciliation job compares payments and orders (Phase B-6)
 
 ## Files and Storage

@@ -243,15 +243,24 @@ export const calculateShippingQuote = async ({
   preloadedSettings = null,
   preloadedCouponPreview = null,
   preloadedAddress = null,
+  session = null,
 }) => {
+  const sessionOpt = session ? { session } : undefined;
   // 1. Resolve customer's own address
-  const address = preloadedAddress || (await getAddressById(userId, addressId));
+  const address = preloadedAddress || (await getAddressById(userId, addressId, { session }));
 
-  // 2. Load StoreSettings and Cart in parallel (reusing shared snapshot if provided)
-  const [settings, cart] = await Promise.all([
-    preloadedSettings ? Promise.resolve(preloadedSettings) : getStoreSettings(),
-    preloadedCart ? Promise.resolve(preloadedCart) : getCartWithLivePrices(userId),
-  ]);
+  // 2. Load StoreSettings and Cart (sequentially when sharing a session)
+  let settings;
+  let cart;
+  if (session) {
+    settings = preloadedSettings || (await getStoreSettings({ session }));
+    cart = preloadedCart || (await getCartWithLivePrices(userId, { session }));
+  } else {
+    [settings, cart] = await Promise.all([
+      preloadedSettings ? Promise.resolve(preloadedSettings) : getStoreSettings(),
+      preloadedCart ? Promise.resolve(preloadedCart) : getCartWithLivePrices(userId),
+    ]);
+  }
 
   if (!cart.items || cart.items.length === 0) {
     throw new AppError('Your cart is empty', 400, 'CART_EMPTY');
@@ -272,6 +281,7 @@ export const calculateShippingQuote = async ({
       userId,
       code: couponCode,
       preloadedCart: cart,
+      session,
     });
   }
 
@@ -292,11 +302,15 @@ export const calculateShippingQuote = async ({
     );
   }
 
-  const rates = await ShippingRate.find({
-    shippingZone: resolution.zone._id,
-    isDeleted: false,
-    isActive: true,
-  })
+  const rates = await ShippingRate.find(
+    {
+      shippingZone: resolution.zone._id,
+      isDeleted: false,
+      isActive: true,
+    },
+    null,
+    sessionOpt,
+  )
     .sort({ deliveryType: 1, baseCharge: 1, _id: 1 })
     .lean();
 

@@ -124,11 +124,15 @@ export const computeCheckoutFingerprint = ({ userId, address, preview, settings 
     paymentMethod: preview.paymentMethod,
     address: {
       id: address._id.toString(),
+      name: address.name ?? address.fullName ?? null,
+      phone: address.phone ?? null,
       line1: address.line1,
       line2: address.line2 ?? null,
+      landmark: address.landmark ?? null,
       city: address.city,
       state: address.state,
       pincode: address.pincode,
+      country: address.country ?? address.countryCode ?? 'IN',
     },
     lines: sortedLines,
     coupon: preview.coupon
@@ -181,13 +185,24 @@ export const calculateCheckoutPricing = async ({
   preloadedCart = null,
   preloadedSettings = null,
   preloadedAddress = null,
+  session = null,
 }) => {
   // 1. Resolve authoritative StoreSettings, Customer Address, and Cart Snapshot once
-  const [settings, address, cart] = await Promise.all([
-    preloadedSettings ? Promise.resolve(preloadedSettings) : getStoreSettings(),
-    preloadedAddress ? Promise.resolve(preloadedAddress) : getAddressById(userId, addressId),
-    preloadedCart ? Promise.resolve(preloadedCart) : getCartWithLivePrices(userId),
-  ]);
+  // Execute sequentially when sharing a MongoDB transaction session.
+  let settings;
+  let address;
+  let cart;
+  if (session) {
+    settings = preloadedSettings || (await getStoreSettings({ session }));
+    address = preloadedAddress || (await getAddressById(userId, addressId, { session }));
+    cart = preloadedCart || (await getCartWithLivePrices(userId, { session }));
+  } else {
+    [settings, address, cart] = await Promise.all([
+      preloadedSettings ? Promise.resolve(preloadedSettings) : getStoreSettings(),
+      preloadedAddress ? Promise.resolve(preloadedAddress) : getAddressById(userId, addressId),
+      preloadedCart ? Promise.resolve(preloadedCart) : getCartWithLivePrices(userId),
+    ]);
+  }
 
   if (settings.availability.maintenanceMode || !settings.order.acceptOrders) {
     throw new AppError(
@@ -260,6 +275,7 @@ export const calculateCheckoutPricing = async ({
       userId,
       code: couponCode,
       preloadedCart: cart,
+      session,
     });
   }
 
@@ -314,6 +330,7 @@ export const calculateCheckoutPricing = async ({
     preloadedSettings: settings,
     preloadedCouponPreview: couponPreview,
     preloadedAddress: address,
+    session,
   });
 
   const selectedMethod = shippingQuote.methods.find((m) => m.rateId === shippingRateId);

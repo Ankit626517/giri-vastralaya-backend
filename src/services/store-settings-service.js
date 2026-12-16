@@ -204,11 +204,15 @@ export const initializeStoreSettings = async (adminId = null) => {
   }
 };
 
-const readStoreSettingsRaw = async () =>
-  StoreSettings.findOne({ singletonKey: STORE_SETTINGS_SINGLETON_KEY }).lean();
+const readStoreSettingsRaw = async ({ session = null } = {}) =>
+  StoreSettings.findOne(
+    { singletonKey: STORE_SETTINGS_SINGLETON_KEY },
+    null,
+    session ? { session } : undefined,
+  ).lean();
 
-export const getStoreSettings = async () => {
-  const existing = await readStoreSettingsRaw();
+export const getStoreSettings = async (options = {}) => {
+  const existing = await readStoreSettingsRaw(options);
   if (!existing) {
     return formatAdminStoreSettings(null, false);
   }

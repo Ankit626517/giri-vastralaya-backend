@@ -21,12 +21,15 @@ MongoDB with Mongoose. All collections have created and updated timestamps. Core
 | brands | Optional brands | name, slug, logo key |
 | products | Product catalog | title, slug (unique), description, category, brand, gender, fabric, fit, tags, image keys (thumb, medium, large), base price, discount price, size chart (per size: chest, waist, length), optional packed shipping attributes (weightGrams, lengthCm, widthCm, heightCm), HSN code, GST percent, ratings summary, active flag |
 | variants (inside product) | Sellable units | color, size, SKU (unique), stock, price override (optional), optional packed shipping attributes (weightGrams, lengthCm, widthCm, heightCm). Stock lives here |
-| inventory_logs | Stock history | product, variant SKU, change amount, reason (sale, return, cancel, manual, correction), reference (order or admin), actor, before and after |
+| inventory_logs | Stock history | product, variant SKU, change amount, reason (sale, return, cancel, manual, correction, reservation, release), reference (order or admin), actor, before and after |
+| inventory_reservations | Temporary order stock holds | order (unique), user, idempotencyKey (unique), status (ACTIVE, COMMITTED, RELEASED, EXPIRED), items (product, variantId, sku, quantity), expiresAt, committedAt, releasedAt, expiredAt, releaseReason |
 | carts | Shopping cart | user, items (product, variant SKU, quantity). No stored prices; price is live |
 | wishlists | Saved products | user, product list |
-| coupons | Discounts | name, description, code (unique), type (percent or flat), value, minOrderAmount, maxDiscount, startsAt (UTC), expiresAt (UTC), totalUsageLimit (nullable), perUserLimit (nullable), usedCount, isActive, isDeleted, deletedAt, createdBy, updatedBy |
-| coupon_usages | Who used what | coupon, user, order (unique per coupon + order; created on order confirmation in Phase B-4) |
-| orders | Purchases | orderNumber (unique, GV-YYYYMMDD-NNNNNN), user, currency (INR), status (PENDING_PAYMENT..DELIVERED/CANCELLED), paymentStatus, paymentMethod (cod/online), immutable customerSnapshot, shippingAddressSnapshot, items snapshot, pricingSnapshot, couponSnapshot, shippingSnapshot, policySnapshot, cancellation, statusHistory, refundedAmount |
+| coupons | Discounts | name, description, code (unique), type (percent or flat), value, minOrderAmount, maxDiscount, startsAt (UTC), expiresAt (UTC), totalUsageLimit (nullable), perUserLimit (nullable), usedCount, reservedCount, isActive, isDeleted, deletedAt, createdBy, updatedBy |
+| coupon_usages | Who used what | coupon, user, order (unique per coupon + order), status (RESERVED, REDEEMED, RELEASED, EXPIRED), expiresAt, lifecycle timestamps |
+| coupon_user_counters | Concurrency-safe per-user coupon limits | coupon, user (unique `{ coupon, user }`), activeCount |
+| orders | Purchases | orderNumber (unique, GV-YYYYMMDD-NNNNNN), user, currency (INR), status (PENDING_PAYMENT/PENDING_COD_CONFIRMATION..DELIVERED/CANCELLED), paymentStatus, paymentMethod (cod/online), reservationExpiresAt, immutable customerSnapshot, shippingAddressSnapshot, items snapshot, pricingSnapshot, couponSnapshot, shippingSnapshot, policySnapshot, cancellation, statusHistory, refundedAmount |
+| order_idempotencies | Order placement idempotency | user, key (unique `{ user, key }`), requestHash, order (unique), orderNumber |
 | counters | Atomic sequences | `_id` (e.g. `order_number:YYYYMMDD` in IST), seq (safe integer) |
 | payments | Razorpay records | order, Razorpay order ID, payment ID, signature verified flag, status, amount, method, raw webhook event IDs processed |
 | returns | Return and exchange requests | order, item, reason, photo keys (private), type (return or exchange), refund method, bank or UPI details for COD refunds, status, timeline |
@@ -57,16 +60,19 @@ MongoDB with Mongoose. All collections have created and updated timestamps. Core
 - products: slug unique, category, gender, price, active, created time, text index on title and tags and description
 - variants: SKU unique
 - carts: user unique
-- orders: `orderNumber` unique, `{ user, createdAt: -1 }`, `{ status, createdAt: -1 }`, `{ paymentStatus, createdAt: -1 }`
+- orders: `orderNumber` unique, `{ user, createdAt: -1 }`, `{ status, createdAt: -1 }`, `{ paymentStatus, createdAt: -1 }`, `{ status, reservationExpiresAt }`
+- order_idempotencies: `{ user, key }` unique, `order` unique
 - payments: Razorpay order ID, payment ID unique
 - coupons: code unique (global including soft-deleted), `{ isDeleted, isActive, startsAt, expiresAt, createdAt }`, `{ isDeleted, startsAt, _id }`, `{ isDeleted, expiresAt, _id }`
-- coupon_usages: `{ coupon, user, createdAt }`, `{ coupon, order }` unique
+- coupon_usages: `{ coupon, user, createdAt }`, `{ coupon, order }` unique, `{ status, expiresAt }`
+- coupon_user_counters: `{ coupon, user }` unique
 - store_settings: `singletonKey` unique
 - shipping_zones: `code` unique, `{ isDeleted, isActive, scope, priority, _id }`, `{ isDeleted, isActive, states, priority }`
 - shipping_pincodes: `pincode` unique, `{ shippingZone, isActive, isServiceable }`, `{ state, city }`
 - shipping_rates: `{ shippingZone, code }` unique (partial `isDeleted: false`), `{ shippingZone, isDeleted, isActive, deliveryType }`
 - reviews: product plus created time, user plus product unique per order
 - inventory_logs: SKU plus created time
+- inventory_reservations: `order` unique, `idempotencyKey` unique, `{ status, expiresAt }`, `{ user, createdAt: -1 }`
 - audit_logs: entity plus created time
 - processed_images: key unique
 

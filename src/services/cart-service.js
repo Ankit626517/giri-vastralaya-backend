@@ -194,8 +194,9 @@ export const resolveLiveItemDetails = async (cartItem, product) => {
   };
 };
 
-export const getCartWithLivePrices = async (userId) => {
-  const cart = await Cart.findOne({ user: userId }).lean();
+export const getCartWithLivePrices = async (userId, { session = null } = {}) => {
+  const sessionOpt = session ? { session } : undefined;
+  const cart = await Cart.findOne({ user: userId }, null, sessionOpt).lean();
 
   if (!cart || !cart.items || cart.items.length === 0) {
     return {
@@ -217,7 +218,7 @@ export const getCartWithLivePrices = async (userId) => {
     ),
   ];
 
-  const products = await Product.find({ _id: { $in: productIds } }).lean();
+  const products = await Product.find({ _id: { $in: productIds } }, null, sessionOpt).lean();
   const productMap = new Map();
   for (const p of products) {
     productMap.set(p._id.toString(), p);

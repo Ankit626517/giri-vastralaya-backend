@@ -7,6 +7,7 @@ const { default: Product } = await import('../../src/models/product-model.js');
 const { default: InventoryLog } = await import('../../src/models/inventory-log-model.js');
 const { default: InventoryReservation } =
   await import('../../src/models/inventory-reservation-model.js');
+const { default: Order } = await import('../../src/models/order-model.js');
 const { RESERVATION_STATUSES } =
   await import('../../src/constants/inventory-reservation-constants.js');
 const {
@@ -29,9 +30,11 @@ const originals = {
   ProdFindOneAndUpdate: Product.findOneAndUpdate,
   ProdFindOne: Product.findOne,
   LogCreate: InventoryLog.create,
+  OrderFindById: Order.findById,
 };
 
 const restoreMocks = () => {
+  Order.findById = originals.OrderFindById;
   InventoryReservation.findOne = originals.ResFindOne;
   InventoryReservation.find = originals.ResFind;
   InventoryReservation.create = originals.ResCreate;
@@ -72,6 +75,7 @@ test('reserveInventoryForOrder validates inputs, consolidates items, and is idem
   const existingDoc = {
     _id: new mongoose.Types.ObjectId(),
     order: orderId,
+    user: userId,
     status: RESERVATION_STATUSES.ACTIVE,
     items: [{ product: productId, variantId, sku: 'SKU-1', quantity: 2 }],
   };
@@ -160,6 +164,8 @@ test('commitInventoryReservation and releaseInventoryReservation enforce state t
 test('releaseExpiredReservations sweeps expired ACTIVE holds and restores stock', async () => {
   restoreMocks();
 
+  Order.findById = () => ({ select: () => ({ lean: async () => null }) });
+
   const expOrder1 = new mongoose.Types.ObjectId();
   InventoryReservation.find = () => ({
     sort: () => ({
@@ -193,4 +199,61 @@ test('releaseExpiredReservations sweeps expired ACTIVE holds and restores stock'
   const summary = await releaseExpiredReservations();
   assert.deepEqual(summary, { scanned: 1, released: 1, skipped: 0, failed: 0 });
   assert.equal(restoredBy, 2);
+});
+
+test('reserveInventoryForOrder rejects idempotency key reuse by another user or different items', async () => {
+  restoreMocks();
+
+  const otherUserId = new mongoose.Types.ObjectId();
+  InventoryReservation.findOne = () => ({
+    lean: async () => ({
+      _id: new mongoose.Types.ObjectId(),
+      order: orderId,
+      user: userId,
+      idempotencyKey: 'idem-shared',
+      status: 'ACTIVE',
+      items: [{ product: productId, variantId, sku: 'SKU-1', quantity: 2 }],
+    }),
+  });
+
+  await assert.rejects(
+    () =>
+      reserveInventoryForOrder({
+        orderId,
+        userId: otherUserId,
+        idempotencyKey: 'idem-shared',
+        items: [{ productId, variantId, sku: 'SKU-1', quantity: 2 }],
+      }),
+    { code: 'RESERVATION_IDEMPOTENCY_CONFLICT' },
+  );
+
+  await assert.rejects(
+    () =>
+      reserveInventoryForOrder({
+        orderId,
+        userId,
+        idempotencyKey: 'idem-shared',
+        items: [{ productId, variantId, sku: 'SKU-1', quantity: 3 }],
+      }),
+    { code: 'RESERVATION_IDEMPOTENCY_CONFLICT' },
+  );
+});
+
+test('commitInventoryReservation fails at or after expiry deadline with RESERVATION_EXPIRED', async () => {
+  restoreMocks();
+
+  const pastDeadline = new Date(Date.now() - 1000);
+  InventoryReservation.findOneAndUpdate = () => ({ lean: async () => null });
+  InventoryReservation.findOne = () => ({
+    lean: async () => ({
+      _id: new mongoose.Types.ObjectId(),
+      order: orderId,
+      status: 'ACTIVE',
+      expiresAt: pastDeadline,
+    }),
+  });
+
+  await assert.rejects(() => commitInventoryReservation({ orderId }), {
+    code: 'RESERVATION_EXPIRED',
+  });
 });

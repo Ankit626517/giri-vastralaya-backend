@@ -141,14 +141,14 @@ Frontend gets: cart, wishlist, address book, coupon box.
 
 Steps:
 1. Order model with snapshots, price breakdown, statuses, timeline (C4.1: `Order` & `Counter` models, `GV-YYYYMMDD-NNNNNN` IST atomic counter, immutable purchase/address/policy/pricing snapshots, separated order & payment state machines, `statusHistory` audit trail, and pricing snapshot validation utilities — no placement API yet)
-2. Create order from cart (C4.2 final validation layer: `validateCheckoutForOrder` + `POST /api/v1/checkout/validate` with canonical SHA-256 `checkoutFingerprint`, `409 CHECKOUT_CHANGED` conflict detection, and detached `orderContext` snapshot preparation; C4.3+ will add atomic stock/coupon reservation & order persistence)
-3. Idempotency key on order creation
+2. Create order from cart (C4.2 final validation layer: `validateCheckoutForOrder` + `POST /api/v1/checkout/validate`; C4.4 transactional placement: `POST /api/v1/orders` via `placeOrder` in `order-placement-service.js` executing checkout revalidation, `reserveInventoryForOrder`, `reserveCouponUsage`, IST `generateOrderNumber`, `Order` snapshot persistence in `PENDING_PAYMENT` / `PENDING_COD_CONFIRMATION`, and `OrderIdempotency` inside one sequential MongoDB transaction while preserving the cart until confirmation)
+3. Idempotency key on order creation (C4.4 `OrderIdempotency` scoped by `{ user, key }` + canonical `requestHash` returning HTTP 200 on matching replay and `409 ORDER_IDEMPOTENCY_CONFLICT` on payload mismatch)
 4. Razorpay: create order API
 5. Razorpay: verify signature API
 6. Webhook endpoint with signature check and duplicate event protection
 7. COD flow (order confirmed, payment status COD pending)
-8. Stock reduction inside a transaction using atomic conditional decrement, only after payment success or COD confirmation
-9. Inventory log entry for every stock change
+8. Stock reduction inside a transaction using atomic conditional decrement, only after payment success or COD confirmation (C4.3: `InventoryReservation` model + `inventory-reservation-service.js` providing `reserveInventoryForOrder`, `commitInventoryReservation`, `releaseInventoryReservation`, and `releaseExpiredReservations` with caller/self-managed MongoDB transactions, idempotency keys, and deterministic variant ordering)
+9. Inventory log entry for every stock change (C4.3 extended `INVENTORY_LOG_REASONS` with `'reservation'` and `'release'` via `applyProductVariantStockUpdate`)
 10. Order status flow: placed, confirmed, packed, shipped, out for delivery, delivered (admin updates, timeline records each change; statuses only move forward)
 11. My orders list and order detail
 12. Cancel order (rules: not after shipped) and restore stock

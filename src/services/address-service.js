@@ -28,7 +28,7 @@ export async function listAddresses(userId) {
 /**
  * Retrieves a single address by ID for the authenticated user.
  */
-export async function getAddressById(userId, addressId) {
+export async function getAddressById(userId, addressId, { session = null } = {}) {
   const addressObjectId = new mongoose.Types.ObjectId(addressId);
   const user = await User.findOne(
     {
@@ -38,6 +38,7 @@ export async function getAddressById(userId, addressId) {
       blocked: false,
     },
     { 'addresses.$': 1 },
+    session ? { session } : undefined,
   );
 
   if (!user || !user.addresses || user.addresses.length === 0) {

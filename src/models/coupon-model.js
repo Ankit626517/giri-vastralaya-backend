@@ -144,6 +144,15 @@ const couponSchema = new Schema(
         message: 'Used count must be an integer',
       },
     },
+    reservedCount: {
+      type: Number,
+      default: 0,
+      min: [0, 'Reserved count cannot be negative'],
+      validate: {
+        validator: Number.isInteger,
+        message: 'Reserved count must be an integer',
+      },
+    },
     isActive: {
       type: Boolean,
       default: true,
@@ -203,9 +212,12 @@ couponSchema.pre('validate', function validateCouponInvariants() {
   if (
     this.totalUsageLimit !== null &&
     this.totalUsageLimit !== undefined &&
-    this.usedCount > this.totalUsageLimit
+    this.usedCount + (this.reservedCount ?? 0) > this.totalUsageLimit
   ) {
-    this.invalidate('totalUsageLimit', 'Total usage limit cannot be less than usedCount');
+    this.invalidate(
+      'totalUsageLimit',
+      'Total usage limit cannot be less than confirmed and reserved usage',
+    );
   }
 });
 

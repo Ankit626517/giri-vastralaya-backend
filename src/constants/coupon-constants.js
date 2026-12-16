@@ -3,6 +3,15 @@ export const COUPON_TYPES = {
   FLAT: 'flat',
 };
 
+export const COUPON_USAGE_STATUSES = {
+  RESERVED: 'RESERVED',
+  REDEEMED: 'REDEEMED',
+  RELEASED: 'RELEASED',
+  EXPIRED: 'EXPIRED',
+};
+
+export const COUPON_USAGE_STATUS_VALUES = Object.values(COUPON_USAGE_STATUSES);
+
 export const COUPON_TYPE_VALUES = Object.values(COUPON_TYPES);
 
 export const COUPON_LIFECYCLE_STATUS = {
@@ -50,6 +59,7 @@ export const MAX_COUPON_LIMIT = 100;
 
 export const SERVER_MANAGED_COUPON_FIELDS = [
   'usedCount',
+  'reservedCount',
   'isDeleted',
   'deletedAt',
   'createdBy',

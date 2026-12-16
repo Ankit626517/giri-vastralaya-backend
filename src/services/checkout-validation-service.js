@@ -56,12 +56,21 @@ export const validateCheckoutForOrder = async ({
     throw new AppError('Customer account is inactive or not found', 401, 'AUTHENTICATION_INVALID');
   }
 
-  // 2. Load authoritative StoreSettings, Address, and single Cart snapshot
-  const [settings, address, cart] = await Promise.all([
-    getStoreSettings(),
-    getAddressById(userId, addressId),
-    getCartWithLivePrices(userId),
-  ]);
+  // 2. Load StoreSettings, Address, and single Cart snapshot (sequentially when sharing a session)
+  let settings;
+  let address;
+  let cart;
+  if (session) {
+    settings = await getStoreSettings({ session });
+    address = await getAddressById(userId, addressId, { session });
+    cart = await getCartWithLivePrices(userId, { session });
+  } else {
+    [settings, address, cart] = await Promise.all([
+      getStoreSettings(),
+      getAddressById(userId, addressId),
+      getCartWithLivePrices(userId),
+    ]);
+  }
 
   // 3. Run centralized C3.7 price calculation using the shared snapshot
   const preview = await calculateCheckoutPricing({
@@ -73,6 +82,7 @@ export const validateCheckoutForOrder = async ({
     preloadedCart: cart,
     preloadedSettings: settings,
     preloadedAddress: address,
+    session,
   });
 
   if (!preview.checkoutReady) {
@@ -102,19 +112,38 @@ export const validateCheckoutForOrder = async ({
   const productIds = [
     ...new Set(preview.lines.map((l) => l.productId).filter((id) => mongoose.isValidObjectId(id))),
   ];
-  const [products, rateDoc, couponDoc] = await Promise.all([
-    Product.find({ _id: { $in: productIds } }, null, sessionOpt)
+  let products;
+  let rateDoc;
+  let couponDoc;
+  if (session) {
+    products = await Product.find({ _id: { $in: productIds } }, null, sessionOpt)
       .select(
         'variants._id variants.sku variants.color variants.size variants.colorHex primaryImageKey imageKeys gstPercent hsnCode',
       )
-      .lean(),
-    ShippingRate.findById(shippingRateId, null, sessionOpt).select('shippingZone').lean(),
-    preview.coupon
-      ? Coupon.findOne({ code: preview.coupon.code, isDeleted: false }, null, sessionOpt)
+      .lean();
+    rateDoc = await ShippingRate.findById(shippingRateId, null, sessionOpt)
+      .select('shippingZone')
+      .lean();
+    couponDoc = preview.coupon
+      ? await Coupon.findOne({ code: preview.coupon.code, isDeleted: false }, null, sessionOpt)
           .select('_id code type value')
           .lean()
-      : Promise.resolve(null),
-  ]);
+      : null;
+  } else {
+    [products, rateDoc, couponDoc] = await Promise.all([
+      Product.find({ _id: { $in: productIds } })
+        .select(
+          'variants._id variants.sku variants.color variants.size variants.colorHex primaryImageKey imageKeys gstPercent hsnCode',
+        )
+        .lean(),
+      ShippingRate.findById(shippingRateId).select('shippingZone').lean(),
+      preview.coupon
+        ? Coupon.findOne({ code: preview.coupon.code, isDeleted: false })
+            .select('_id code type value')
+            .lean()
+        : Promise.resolve(null),
+    ]);
+  }
 
   const productMap = new Map(products.map((p) => [p._id.toString(), p]));
   const orderItemsMeta = preview.lines.map((line) => {
