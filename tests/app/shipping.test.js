@@ -767,9 +767,8 @@ test('C3.6.1: Product & variant shipping attribute validation, weight priority, 
 test('C3.6.1: Product & variant shipping attribute validation, weight priority, multi-item calculation, max weight, and safety audit', async () => {
   restoreMocks();
   mockAuthAndAddress({ addressExists: true, pincode: '221001', state: 'Delhi' });
-  const { createProductRequestSchema, updateProductRequestSchema } = await import(
-    '../../src/validators/product-schema.js'
-  );
+  const { createProductRequestSchema, updateProductRequestSchema } =
+    await import('../../src/validators/product-schema.js');
 
   // 1. Valid optional product & variant shipping attributes
   const validProd = createProductRequestSchema.safeParse({
@@ -891,13 +890,19 @@ test('C3.6.1: Product & variant shipping attribute validation, weight priority, 
   mockSettings({
     order: { acceptOrders: true },
     payment: { codEnabled: false, onlinePaymentEnabled: true, codExtraCharge: 4900 },
-    shipping: { standardShippingCharge: 7900, freeShippingEnabled: true, freeShippingThreshold: 150000 },
+    shipping: {
+      standardShippingCharge: 7900,
+      freeShippingEnabled: true,
+      freeShippingThreshold: 150000,
+    },
   });
 
   // Unknown pincode '221001' with unverified address.state 'Delhi' must NOT match state zone; uses national fallback
   ShippingPincode.findOne = () => ({ lean: async () => null });
   ShippingZone.findOne = () => ({
-    sort: () => ({ lean: async () => ({ _id: zoneId, code: 'NAT', name: 'National', scope: 'national' }) }),
+    sort: () => ({
+      lean: async () => ({ _id: zoneId, code: 'NAT', name: 'National', scope: 'national' }),
+    }),
   });
   ShippingRate.find = () => ({
     sort: () => ({
@@ -975,4 +980,3 @@ test('C3.6.1: Product & variant shipping attribute validation, weight priority, 
   assert.equal(svcMaint.status, 200);
   assert.equal(svcMaint.body.data.serviceable, false);
 });
-

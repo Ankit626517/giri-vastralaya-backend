@@ -465,6 +465,65 @@ export const clearCart = async (userId) => {
   };
 };
 
+/**
+ * Removes only the purchased quantities from the customer's cart inside a transaction,
+ * preserving unrelated items and any extra quantities added after order placement.
+ */
+export const consumePurchasedCartItems = async ({
+  userId,
+  purchasedItems = [],
+  session = null,
+}) => {
+  if (!Array.isArray(purchasedItems) || purchasedItems.length === 0) {
+    return { modified: false };
+  }
+
+  const sessionOpt = session ? { session } : {};
+  const cart = await Cart.findOne({ user: userId }, null, sessionOpt).lean();
+  if (!cart || !Array.isArray(cart.items) || cart.items.length === 0) {
+    return { modified: false };
+  }
+
+  const remainingByKey = new Map();
+  for (const purchased of purchasedItems) {
+    const productId = (purchased.product || purchased.productId)?.toString();
+    const sku = (purchased.sku || purchased.variantSku)?.trim().toUpperCase();
+    const qty = purchased.quantity;
+    if (!productId || !sku || !Number.isInteger(qty) || qty < 1) continue;
+    const key = `${productId}:${sku}`;
+    remainingByKey.set(key, (remainingByKey.get(key) || 0) + qty);
+  }
+
+  const nextItems = [];
+  let modified = false;
+
+  for (const item of cart.items) {
+    const key = `${item.product?.toString()}:${item.variantSku?.trim().toUpperCase()}`;
+    const toConsume = remainingByKey.get(key) || 0;
+    if (toConsume > 0) {
+      modified = true;
+      if (item.quantity > toConsume) {
+        nextItems.push({ ...item, quantity: item.quantity - toConsume });
+        remainingByKey.set(key, 0);
+      } else {
+        remainingByKey.set(key, toConsume - item.quantity);
+      }
+    } else {
+      nextItems.push(item);
+    }
+  }
+
+  if (modified) {
+    await Cart.findOneAndUpdate(
+      { _id: cart._id },
+      { $set: { items: nextItems } },
+      { returnDocument: 'after', ...sessionOpt },
+    );
+  }
+
+  return { modified };
+};
+
 export const mergeGuestCart = async ({ userId, items = [] }) => {
   await ensureUserCart(userId);
 

@@ -2,7 +2,18 @@ import mongoose from 'mongoose';
 import { z } from 'zod';
 
 import { COUPON_CODE_REGEX } from '../constants/coupon-constants.js';
-import { PAYMENT_METHOD_VALUES } from '../constants/order-constants.js';
+import {
+  ADMIN_ORDER_DEFAULT_LIMIT,
+  ADMIN_ORDER_MAX_LIMIT,
+  ORDER_HISTORY_DEFAULT_LIMIT,
+  ORDER_HISTORY_DEFAULT_PAGE,
+  ORDER_HISTORY_MAX_LIMIT,
+  ORDER_SEARCH_MAX_LENGTH,
+  ORDER_SORT_VALUES,
+  ORDER_STATUS_VALUES,
+  PAYMENT_METHOD_VALUES,
+  PAYMENT_STATUS_VALUES,
+} from '../constants/order-constants.js';
 
 const objectIdString = z
   .string()
@@ -44,7 +55,216 @@ export const placeOrderRequestSchema = z.object({
   query: emptyObject,
 });
 
+export const confirmCodOrderRequestSchema = z.object({
+  body: emptyObject,
+  params: z
+    .object({
+      id: objectIdString,
+    })
+    .strict(),
+  query: emptyObject,
+});
+
+export const initiatePaymentRequestSchema = confirmCodOrderRequestSchema;
+
+const isoDateOrDateTimeSchema = z
+  .string()
+  .trim()
+  .refine(
+    (val) => {
+      if (/^\d{4}-\d{2}-\d{2}$/.test(val)) {
+        const [y, m, d] = val.split('-').map(Number);
+        const dt = new Date(Date.UTC(y, m - 1, d));
+        return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
+      }
+      return (
+        /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$/.test(val) &&
+        !Number.isNaN(Date.parse(val))
+      );
+    },
+    { message: 'Date must be a valid YYYY-MM-DD calendar date or ISO-8601 datetime with offset' },
+  );
+
+const parseIstBoundaryStart = (val) => {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(val)) {
+    return new Date(`${val}T00:00:00.000+05:30`);
+  }
+  return new Date(val);
+};
+
+const parseIstBoundaryEndForCompare = (val) => {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(val)) {
+    return new Date(`${val}T23:59:59.999+05:30`);
+  }
+  return new Date(val);
+};
+
+export const listCustomerOrdersQuerySchema = z.object({
+  body: emptyObject,
+  params: emptyObject,
+  query: z
+    .object({
+      page: z.preprocess(
+        (val) => (val === undefined ? String(ORDER_HISTORY_DEFAULT_PAGE) : val),
+        z
+          .string()
+          .trim()
+          .regex(/^\d+$/, 'page must be a positive integer')
+          .transform(Number)
+          .refine((n) => n >= 1, 'page must be at least 1'),
+      ),
+      limit: z.preprocess(
+        (val) => (val === undefined ? String(ORDER_HISTORY_DEFAULT_LIMIT) : val),
+        z
+          .string()
+          .trim()
+          .regex(/^\d+$/, 'limit must be a positive integer')
+          .transform(Number)
+          .refine(
+            (n) => n >= 1 && n <= ORDER_HISTORY_MAX_LIMIT,
+            `limit must be between 1 and ${ORDER_HISTORY_MAX_LIMIT}`,
+          ),
+      ),
+      status: z.enum(ORDER_STATUS_VALUES).optional(),
+      paymentStatus: z.enum(PAYMENT_STATUS_VALUES).optional(),
+      paymentMethod: z.enum(PAYMENT_METHOD_VALUES).optional(),
+      search: z
+        .string()
+        .trim()
+        .min(1, 'search must not be empty')
+        .max(ORDER_SEARCH_MAX_LENGTH, `search cannot exceed ${ORDER_SEARCH_MAX_LENGTH} characters`)
+        .optional(),
+      startDate: isoDateOrDateTimeSchema.optional(),
+      endDate: isoDateOrDateTimeSchema.optional(),
+      sort: z.enum(ORDER_SORT_VALUES).default('newest'),
+    })
+    .strict()
+    .refine(
+      (data) => {
+        if (data.startDate && data.endDate) {
+          return (
+            parseIstBoundaryStart(data.startDate) <= parseIstBoundaryEndForCompare(data.endDate)
+          );
+        }
+        return true;
+      },
+      {
+        message: 'startDate cannot be after endDate',
+        path: ['startDate'],
+      },
+    ),
+});
+
+export const getCustomerOrderRequestSchema = confirmCodOrderRequestSchema;
+
+export const adminOrderIdRequestSchema = confirmCodOrderRequestSchema;
+
+export const listAdminOrdersQuerySchema = z.object({
+  body: emptyObject,
+  params: emptyObject,
+  query: z
+    .object({
+      page: z.preprocess(
+        (val) => (val === undefined ? String(ORDER_HISTORY_DEFAULT_PAGE) : val),
+        z
+          .string()
+          .trim()
+          .regex(/^\d+$/, 'page must be a positive integer')
+          .transform(Number)
+          .refine((n) => n >= 1, 'page must be at least 1'),
+      ),
+      limit: z.preprocess(
+        (val) => (val === undefined ? String(ADMIN_ORDER_DEFAULT_LIMIT) : val),
+        z
+          .string()
+          .trim()
+          .regex(/^\d+$/, 'limit must be a positive integer')
+          .transform(Number)
+          .refine(
+            (n) => n >= 1 && n <= ADMIN_ORDER_MAX_LIMIT,
+            `limit must be between 1 and ${ADMIN_ORDER_MAX_LIMIT}`,
+          ),
+      ),
+      status: z.enum(ORDER_STATUS_VALUES).optional(),
+      paymentStatus: z.enum(PAYMENT_STATUS_VALUES).optional(),
+      paymentMethod: z.enum(PAYMENT_METHOD_VALUES).optional(),
+      customerId: objectIdString.optional(),
+      search: z
+        .string()
+        .trim()
+        .min(1, 'search must not be empty')
+        .max(ORDER_SEARCH_MAX_LENGTH, `search cannot exceed ${ORDER_SEARCH_MAX_LENGTH} characters`)
+        .optional(),
+      startDate: isoDateOrDateTimeSchema.optional(),
+      endDate: isoDateOrDateTimeSchema.optional(),
+      sort: z.enum(ORDER_SORT_VALUES).default('newest'),
+    })
+    .strict()
+    .refine(
+      (data) => {
+        if (data.startDate && data.endDate) {
+          return (
+            parseIstBoundaryStart(data.startDate) <= parseIstBoundaryEndForCompare(data.endDate)
+          );
+        }
+        return true;
+      },
+      {
+        message: 'startDate cannot be after endDate',
+        path: ['startDate'],
+      },
+    ),
+});
+
+export const adminOrderStatsQuerySchema = z.object({
+  body: emptyObject,
+  params: emptyObject,
+  query: z
+    .object({
+      startDate: isoDateOrDateTimeSchema.optional(),
+      endDate: isoDateOrDateTimeSchema.optional(),
+    })
+    .strict()
+    .refine(
+      (data) => {
+        if (data.startDate && data.endDate) {
+          return (
+            parseIstBoundaryStart(data.startDate) <= parseIstBoundaryEndForCompare(data.endDate)
+          );
+        }
+        return true;
+      },
+      {
+        message: 'startDate cannot be after endDate',
+        path: ['startDate'],
+      },
+    ),
+});
+
+export const updateAdminOrderStatusRequestSchema = z.object({
+  body: z
+    .object({
+      status: z.enum(ORDER_STATUS_VALUES),
+      reason: z.string().trim().max(500, 'reason cannot exceed 500 characters').optional(),
+    })
+    .strict(),
+  params: z
+    .object({
+      id: objectIdString,
+    })
+    .strict(),
+  query: emptyObject,
+});
+
 export default {
   idempotencyKeySchema,
   placeOrderRequestSchema,
+  confirmCodOrderRequestSchema,
+  initiatePaymentRequestSchema,
+  listCustomerOrdersQuerySchema,
+  getCustomerOrderRequestSchema,
+  adminOrderIdRequestSchema,
+  listAdminOrdersQuerySchema,
+  adminOrderStatsQuerySchema,
+  updateAdminOrderStatusRequestSchema,
 };

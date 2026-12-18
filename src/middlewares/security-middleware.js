@@ -127,4 +127,40 @@ export const imageProcessingRateLimitMiddleware = rateLimit({
   },
 });
 
+export const paymentInitiationRateLimitMiddleware = rateLimit({
+  legacyHeaders: false,
+  limit: getPositiveInteger('PAYMENT_INITIATION_RATE_LIMIT_MAX_REQUESTS', 20),
+  standardHeaders: 'draft-8',
+  validate: { default: true, keyGeneratorIpFallback: false },
+  windowMs: getPositiveInteger('PAYMENT_INITIATION_RATE_LIMIT_WINDOW_MS', 15 * 60 * 1000),
+  keyGenerator: (request) => request.user?.id || request.ip,
+  handler: (_request, _response, next) => {
+    next(
+      new AppError(
+        'Too many payment initiation attempts, please try again later',
+        429,
+        'PAYMENT_RATE_LIMITED',
+      ),
+    );
+  },
+});
+
+export const paymentVerificationRateLimitMiddleware = rateLimit({
+  legacyHeaders: false,
+  limit: getPositiveInteger('PAYMENT_VERIFICATION_RATE_LIMIT_MAX_REQUESTS', 30),
+  standardHeaders: 'draft-8',
+  validate: { default: true, keyGeneratorIpFallback: false },
+  windowMs: getPositiveInteger('PAYMENT_VERIFICATION_RATE_LIMIT_WINDOW_MS', 15 * 60 * 1000),
+  keyGenerator: (request) => request.user?.id || request.ip,
+  handler: (_request, _response, next) => {
+    next(
+      new AppError(
+        'Too many payment verification attempts, please try again later',
+        429,
+        'PAYMENT_RATE_LIMITED',
+      ),
+    );
+  },
+});
+
 export const requestSanitizers = [mongoSanitize(), hpp()];

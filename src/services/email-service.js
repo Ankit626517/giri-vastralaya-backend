@@ -60,10 +60,35 @@ export const sendWelcomeEmail = async ({ recipient, name }) => {
   });
 };
 
+export const sendOrderConfirmationEmail = async ({
+  recipient,
+  name,
+  orderNumber,
+  grandTotalPaise,
+  paymentMethod,
+}) => {
+  const storeName = getStoreName();
+  const greeting = name ? `Hello ${name},` : 'Hello,';
+  const formattedAmount = `Rs. ${(grandTotalPaise / 100).toFixed(2)}`;
+  const paymentNote =
+    paymentMethod === 'cod'
+      ? 'Payment Method: Cash on Delivery (payable upon delivery)'
+      : 'Payment Method: Online Payment';
+
+  await createTransport().sendMail({
+    from: getEmailFrom(),
+    to: recipient,
+    subject: `Order Confirmed (${orderNumber}) - ${storeName}`,
+    text: `${greeting}\n\nYour order ${orderNumber} has been confirmed.\nTotal: ${formattedAmount}\n${paymentNote}\n\nThank you for shopping with ${storeName}!`,
+    html: `<p>${greeting}</p><p>Your order <strong>${orderNumber}</strong> has been confirmed.</p><p>Total: <strong>${formattedAmount}</strong></p><p>${paymentNote}</p><p>Thank you for shopping with ${storeName}!</p>`,
+  });
+};
+
 const emailService = {
   sendPasswordResetEmail,
   sendVerificationEmail,
   sendWelcomeEmail,
+  sendOrderConfirmationEmail,
 };
 
 export default emailService;

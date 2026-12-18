@@ -15,7 +15,6 @@
     "backfill:color-key:confirm": "node scripts/backfill-color-key.js --confirm",
     "backfill:effective-price": "node scripts/backfill-effective-price.js",
     "backfill:effective-price:confirm": "node scripts/backfill-effective-price.js --confirm",
-    
     "format": "prettier --write src scripts tests eslint.config.js package.json",
     "format:check": "prettier --check src scripts tests eslint.config.js package.json",
     "lint": "eslint .",
@@ -59,6 +58,7 @@
     "morgan": "1.12.1",
     "multer": "2.5.0",
     "nodemailer": "10.2.1",
+    "razorpay": "2.9.8",
     "sharp": "0.35.5",
     "winston": "3.19.0",
     "zod": "4.6.7"

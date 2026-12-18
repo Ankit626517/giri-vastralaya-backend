@@ -31,7 +31,8 @@ MongoDB with Mongoose. All collections have created and updated timestamps. Core
 | orders | Purchases | orderNumber (unique, GV-YYYYMMDD-NNNNNN), user, currency (INR), status (PENDING_PAYMENT/PENDING_COD_CONFIRMATION..DELIVERED/CANCELLED), paymentStatus, paymentMethod (cod/online), reservationExpiresAt, immutable customerSnapshot, shippingAddressSnapshot, items snapshot, pricingSnapshot, couponSnapshot, shippingSnapshot, policySnapshot, cancellation, statusHistory, refundedAmount |
 | order_idempotencies | Order placement idempotency | user, key (unique `{ user, key }`), requestHash, order (unique), orderNumber |
 | counters | Atomic sequences | `_id` (e.g. `order_number:YYYYMMDD` in IST), seq (safe integer) |
-| payments | Razorpay records | order, Razorpay order ID, payment ID, signature verified flag, status, amount, method, raw webhook event IDs processed |
+| payments | Razorpay records | order, user, provider, attemptId (unique), receipt (unique, <= 40 chars), amount (paise >= 100), currency (INR), initiationStatus (INITIATING, PROVIDER_ORDER_CREATED, FAILED, RECONCILIATION_REQUIRED), providerPaymentStatus, razorpayOrderId, razorpayPaymentId, signatureVerified, reconciliationRequired, reconciliationReason, lastFailedPaymentId, latePaymentId, latePaymentAmount, conflictingPaymentIds, capturedAt, failureCode, failureReason |
+| payment_webhook_events | Razorpay webhook deduplication | provider, eventId (unique `{ provider, eventId }`), eventType, razorpayOrderId, razorpayPaymentId, status (PROCESSING, PROCESSED, IGNORED, FAILED), receivedAt, processingStartedAt, processedAt, failureCode, failureReason |
 | returns | Return and exchange requests | order, item, reason, photo keys (private), type (return or exchange), refund method, bank or UPI details for COD refunds, status, timeline |
 | reviews | Ratings | user, product, order, rating, comment, photo keys, fit feedback (true to size, small, large), reviewer height and weight, hidden flag |
 | banners | Home banners | image key, link, position, active flag, sort order |
@@ -62,7 +63,8 @@ MongoDB with Mongoose. All collections have created and updated timestamps. Core
 - carts: user unique
 - orders: `orderNumber` unique, `{ user, createdAt: -1 }`, `{ status, createdAt: -1 }`, `{ paymentStatus, createdAt: -1 }`, `{ status, reservationExpiresAt }`
 - order_idempotencies: `{ user, key }` unique, `order` unique
-- payments: Razorpay order ID, payment ID unique
+- payments: `attemptId` unique, `receipt` unique, `razorpayOrderId` unique (partial string), `razorpayPaymentId` unique (partial string), `order` unique (partial `INITIATING | PROVIDER_ORDER_CREATED | RECONCILIATION_REQUIRED`), `{ order, createdAt: -1 }`, `{ user, createdAt: -1 }`
+- payment_webhook_events: `{ provider, eventId }` unique, `{ status, receivedAt: -1 }`
 - coupons: code unique (global including soft-deleted), `{ isDeleted, isActive, startsAt, expiresAt, createdAt }`, `{ isDeleted, startsAt, _id }`, `{ isDeleted, expiresAt, _id }`
 - coupon_usages: `{ coupon, user, createdAt }`, `{ coupon, order }` unique, `{ status, expiresAt }`
 - coupon_user_counters: `{ coupon, user }` unique

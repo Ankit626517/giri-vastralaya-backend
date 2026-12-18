@@ -60,4 +60,3 @@ export async function removeAddress(req, res) {
     data: null,
   });
 }
-

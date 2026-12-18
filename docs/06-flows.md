@@ -84,26 +84,25 @@ Each flow is the required order of events. Implementations must match.
 1. User starts checkout; client sends cart, address ID, and an idempotency key
 2. Backend validates cart, address, stock, and recalculates the price
 3. Backend creates the order with status pending payment (snapshots saved)
-4. Backend creates a Razorpay order and returns its details
+4. **Payment Initiation (Chunk C4.6)**: Customer calls `POST /api/v1/orders/:id/initiate-payment` (rate-limited, `protect`, strict empty body). `initiateRazorpayPayment` verifies ownership, `PENDING_PAYMENT` + `PENDING`, unexpired reservations, and `StoreSettings.payment.onlinePaymentEnabled`, atomically acquires an `INITIATING` `Payment` record (partial unique index prevents concurrent duplicates), calls Razorpay `orders.create` outside any MongoDB transaction using immutable `pricingSnapshot.grandTotal` (`>= 100` paise, `INR`, receipt `<= 40` chars, no PII), and records `PROVIDER_ORDER_CREATED` (reused idempotently), `FAILED` (definitive 4xx rejection), or `RECONCILIATION_REQUIRED` (timeout/network/ambiguous/mid-call expiry, blocking unsafe retries). Order remains `PENDING_PAYMENT` / `PENDING` until C4.7 verification/webhook.
 5. User pays in the Razorpay checkout
-6. Client sends the payment result; backend **verifies the signature**
-7. Razorpay webhook arrives; backend verifies its signature and ignores events already processed
-8. On confirmed success, in **one transaction**: mark payment paid, atomically reduce stock (fail safely if stock is gone), write inventory logs, mark coupon used, set order confirmed, clear the cart
-9. Queue the confirmation email
+6. **Customer Verification & Webhook Confirmation (Chunk C4.7)**: Client calls `POST /api/v1/payments/razorpay/verify` (`verifyCustomerRazorpayPayment`: constant-time HMAC-SHA256 against stored `razorpayOrderId` + `fetchRazorpayPayment` capture/amount/currency check) and/or Razorpay delivers `POST /api/v1/webhooks/razorpay` (mounted before `express.json()` using `express.raw` + `X-Razorpay-Signature` verification + `PaymentWebhookEvent` `{ provider, eventId }` atomic deduplication)
+7. Both flows share `confirmOnlinePaymentOrder` inside **one sequential MongoDB transaction**: verify active reservations, atomically set `Order` `CONFIRMED` + `PAID`, update `Payment` `CAPTURED`, commit `InventoryReservation` & `CouponUsage`, selectively consume purchased cart quantities (`consumePurchasedCartItems`), and mark `PaymentWebhookEvent` `PROCESSED`. Late captured payments on expired/released reservations preserve financial evidence (`reconciliationRequired: true`) without resurrecting cancelled orders
+8. Non-blocking confirmation email (`sendOrderConfirmationEmail`) is sent strictly after commit for the winning confirmation path only; failed attempts record `lastFailedPaymentId` without blocking legitimate retries or overwriting `CAPTURED` payments
 10. On failure or expiry: order stays unpaid and is auto-cancelled later; no stock was reduced
 
 ## COD Flow
 
-1. Same validation as above, plus COD limit and serviceability checks
-2. Order is confirmed with payment status COD pending
-3. Stock reduces in a transaction at confirmation
-4. Payment is marked collected when the order is delivered
+1. Same validation as above, plus COD limit and serviceability checks (`POST /api/v1/orders` creates `PENDING_COD_CONFIRMATION` with `paymentStatus: PENDING`, reserving inventory & coupon capacity and preserving the cart)
+2. Customer confirms via `POST /api/v1/orders/:id/confirm-cod` (`cod-confirmation-service.js`): inside one MongoDB transaction, atomically transitions `PENDING_COD_CONFIRMATION -> CONFIRMED` (keeping `paymentStatus: PENDING`), commits inventory & coupon reservations, and removes only purchased quantities from the cart (`consumePurchasedCartItems`) while preserving unrelated items and post-placement additions
+3. Non-blocking confirmation email (`sendOrderConfirmationEmail`) is sent after transaction commit; duplicate/concurrent requests are idempotent (`200 OK`) and mutually exclusive with expiry/cancellation
+4. Payment is marked collected (`PAID`) only when the order is `DELIVERED`
 
 ## Order Status Flow
 
-`PENDING_PAYMENT -> CONFIRMED -> PROCESSING -> PACKED -> SHIPPED -> OUT_FOR_DELIVERY -> DELIVERED` (with `CANCELLED` allowed from `PENDING_PAYMENT`, `CONFIRMED`, `PROCESSING`, `PACKED`; `DELIVERED` and `CANCELLED` are terminal states).
-- Online orders start in `PENDING_PAYMENT` / `paymentStatus: PENDING` and confirm only after verified payment + atomic inventory allocation.
-- COD orders start in `CONFIRMED` / `paymentStatus: PENDING` (never marked `PAID` until `DELIVERED`) after COD eligibility + atomic inventory allocation.
+`PENDING_PAYMENT` / `PENDING_COD_CONFIRMATION` `-> CONFIRMED -> PROCESSING -> PACKED -> SHIPPED -> OUT_FOR_DELIVERY -> DELIVERED` (with `CANCELLED` allowed from `PENDING_PAYMENT`, `PENDING_COD_CONFIRMATION`, `CONFIRMED`, `PROCESSING`, `PACKED`; `DELIVERED` and `CANCELLED` are terminal states).
+- Online orders start in `PENDING_PAYMENT` / `paymentStatus: PENDING` and confirm only after verified payment + atomic inventory & coupon commitment.
+- COD orders start in `PENDING_COD_CONFIRMATION` / `paymentStatus: PENDING` (with inventory & coupon capacity reserved) and transition to `CONFIRMED` via `POST /api/v1/orders/:id/confirm-cod` (committing inventory & coupon reservations and selectively removing purchased cart quantities; `paymentStatus` remains `PENDING` until `DELIVERED`).
 - Purchase snapshots (`orderNumber`, `user`, `customerSnapshot`, `shippingAddressSnapshot`, `items`, `pricingSnapshot`, `couponSnapshot`, `shippingSnapshot`, `policySnapshot`) are immutable after creation; `statusHistory` records chronological server-managed transitions.
 
 ## Return and Refund Flow
@@ -143,3 +142,12 @@ Each flow is the required order of events. Implementations must match.
 1. Read: check Redis, on a miss read from MongoDB and store with an expiry
 2. Write: when a product or category changes, clear the related keys
 3. Never cache user-specific, cart, order, or payment data
+
+### Customer Order History & Details Flow (C4.8)
+1. **List (`GET /api/v1/orders`):** Authenticated customer requests orders; query is strictly scoped to `{ user: req.user._id }` using `{ user: 1, createdAt: -1 }` index, projection, and `.lean()`.
+2. **Details (`GET /api/v1/orders/:id`):** Queries `Order.findOne({ _id: orderId, user: req.user._id }).lean()`. For online orders, reads only `{ providerPaymentStatus, amount, capturedAt }` from `Payment`. Derives read-only `eligibility` without mutating expired orders.
+3. **Timeline (`GET /api/v1/orders/:id/timeline`):** Sorts `statusHistory` chronologically and maps statuses to customer-safe descriptions (zero business-data writes).
+
+### Admin Order Management Flow (C4.9)
+1. **Listing & Stats (`GET /api/v1/admin/orders`, `/stats`):** Protected by `protect` + `authorize('admin')`. Lists orders across all customers with bounded pagination and IST date filters; `/stats` uses MongoDB `$facet` aggregation for status/payment counts.
+2. **Status Transition (`PATCH /api/v1/admin/orders/:id/status`):** Only `CONFIRMED -> PROCESSING` is permitted. Verifies online orders are `PAID`, `InventoryReservation` is `COMMITTED`, and executes atomic `findOneAndUpdate` matching `status: 'CONFIRMED'` and `__v`. Repeated `PROCESSING` requests return `200` idempotently without duplicate history entries.

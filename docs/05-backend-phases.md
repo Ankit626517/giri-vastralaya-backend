@@ -143,10 +143,10 @@ Steps:
 1. Order model with snapshots, price breakdown, statuses, timeline (C4.1: `Order` & `Counter` models, `GV-YYYYMMDD-NNNNNN` IST atomic counter, immutable purchase/address/policy/pricing snapshots, separated order & payment state machines, `statusHistory` audit trail, and pricing snapshot validation utilities — no placement API yet)
 2. Create order from cart (C4.2 final validation layer: `validateCheckoutForOrder` + `POST /api/v1/checkout/validate`; C4.4 transactional placement: `POST /api/v1/orders` via `placeOrder` in `order-placement-service.js` executing checkout revalidation, `reserveInventoryForOrder`, `reserveCouponUsage`, IST `generateOrderNumber`, `Order` snapshot persistence in `PENDING_PAYMENT` / `PENDING_COD_CONFIRMATION`, and `OrderIdempotency` inside one sequential MongoDB transaction while preserving the cart until confirmation)
 3. Idempotency key on order creation (C4.4 `OrderIdempotency` scoped by `{ user, key }` + canonical `requestHash` returning HTTP 200 on matching replay and `409 ORDER_IDEMPOTENCY_CONFLICT` on payload mismatch)
-4. Razorpay: create order API
-5. Razorpay: verify signature API
-6. Webhook endpoint with signature check and duplicate event protection
-7. COD flow (order confirmed, payment status COD pending)
+4. Razorpay: create order API (C4.6: `Payment` model + `razorpay-service.js` + `payment-initiation-service.js` + `POST /api/v1/orders/:id/initiate-payment` using `pricingSnapshot.grandTotal`, partial-unique concurrency lock, idempotent reuse, and `RECONCILIATION_REQUIRED` for ambiguous failures; verification & webhooks deferred to C4.7)
+5. Razorpay: verify signature API (C4.7: `POST /api/v1/payments/razorpay/verify` via `payment-verification-service.js` verifying HMAC-SHA256 against stored `razorpayOrderId` + server `fetchRazorpayPayment` amount/currency/capture status -> shared transactional `confirmOnlinePaymentOrder`)
+6. Webhook endpoint with signature check and duplicate event protection (C4.7: `POST /api/v1/webhooks/razorpay` mounted before `express.json()` with `express.raw`, `X-Razorpay-Signature` HMAC-SHA256 verification, `PaymentWebhookEvent` `{ provider, eventId }` deduplication, `payment.authorized`/`payment.captured`/`payment.failed`/`order.paid`, late-payment reconciliation, and `reconcilePaymentAttempt`)
+7. COD flow (order confirmed, payment status COD pending) — C4.5 `POST /api/v1/orders/:id/confirm-cod` (`cod-confirmation-service.js`) transitions `PENDING_COD_CONFIRMATION -> CONFIRMED` with `paymentStatus: PENDING` inside one transaction, committing inventory & coupon reservations, removing only purchased cart quantities (`consumePurchasedCartItems`), and sending non-blocking `sendOrderConfirmationEmail` post-commit
 8. Stock reduction inside a transaction using atomic conditional decrement, only after payment success or COD confirmation (C4.3: `InventoryReservation` model + `inventory-reservation-service.js` providing `reserveInventoryForOrder`, `commitInventoryReservation`, `releaseInventoryReservation`, and `releaseExpiredReservations` with caller/self-managed MongoDB transactions, idempotency keys, and deterministic variant ordering)
 9. Inventory log entry for every stock change (C4.3 extended `INVENTORY_LOG_REASONS` with `'reservation'` and `'release'` via `applyProductVariantStockUpdate`)
 10. Order status flow: placed, confirmed, packed, shipped, out for delivery, delivered (admin updates, timeline records each change; statuses only move forward)
@@ -290,3 +290,20 @@ Steps (each only when the owner asks):
 6. Gift cards, loyalty points, referral program
 
 Done When: the chosen feature runs on live data and its effect is measured.
+
+### Chunk C4.8 — Customer Order History, Order Details & Status Timeline (Read-Only)
+- **Endpoints:**
+  - `GET /api/v1/orders` (`protect`, `listCustomerOrdersQuerySchema`): Paginated (`page` default `1`, `limit` default `10` max `50`), filtered (`status`, `paymentStatus`, `paymentMethod`, bounded `search` on `orderNumber`, IST `startDate`/`endDate` inclusive-start / exclusive-end), sorted (`newest` / `oldest` with `_id` tie-breaker). Returns compact summary with up to 3 `itemsPreview` items (`ORDER_HISTORY_ITEM_PREVIEW_LIMIT = 3`).
+  - `GET /api/v1/orders/:id` (`protect`, `getCustomerOrderRequestSchema`): Returns immutable snapshots (`items`, `pricing`, `coupon`, `shipping`, `shippingAddress`, `policy`), customer-safe `payment` summary (`method`, `status`, `amount`, `currency`, `capturedAmount`, `paidAt`), chronological `timeline`, and read-only `eligibility` (`canConfirmCod`, `canInitiatePayment`, `isReservationExpired`).
+  - `GET /api/v1/orders/:id/timeline` (`protect`, `getCustomerOrderRequestSchema`): Returns chronological customer-safe status transitions with `actorId`, `actorType`, and internal `reason` redacted.
+- **Pay-08 / Pay-09 Hardening:** Added 5-minute stale `PROCESSING` recovery to `payment-webhook-service.js` and non-overwriting `conflictingPaymentIds` evidence tracking to `payment-model.js` / `online-payment-confirmation-service.js`.
+- **Deferred:** Admin order management (C4.9), cancellation, returns, refunds, and live Razorpay test-mode smoke test.
+
+### Chunk C4.9 — Admin Order Management, Order Statistics & Controlled Status Transitions
+- **Endpoints (`protect` + `authorize('admin')` on `/api/v1/admin/orders`):**
+  - `GET /api/v1/admin/orders`: Paginated (`limit` default `20`, max `100`), filtered (`status`, `paymentStatus`, `paymentMethod`, `customerId`, IST `startDate`/`endDate`), searched (`orderNumber`, `customerSnapshot.{name,email,phone}` with `escapeRegex`), sorted (`newest`/`oldest`).
+  - `GET /api/v1/admin/orders/stats`: Registered before `/:id`; bounded `$facet` aggregation returning order counts by `status`, `expiredOrders`, `paymentStatus`, and `paymentMethod` (no revenue totals).
+  - `GET /api/v1/admin/orders/:id`: Full operational order details with `customer`, immutable snapshots, `payment` summary (secrets/signatures/raw payloads redacted), and `timeline`.
+  - `GET /api/v1/admin/orders/:id/timeline`: Chronological `statusHistory` including `actorType`, `actorId`, and `reason`.
+  - `PATCH /api/v1/admin/orders/:id/status`: Strictly scoped to `CONFIRMED -> PROCESSING` (`ADMIN_ALLOWED_STATUS_TRANSITIONS`), requiring `PAID` for online orders and `COMMITTED` `InventoryReservation`, using atomic OCC (`__v`) and idempotent replay when already `PROCESSING`.
+- **Deferred:** Dispatch & tracking (C4.10), cancellation, returns, refunds, and live Razorpay test-mode smoke test.

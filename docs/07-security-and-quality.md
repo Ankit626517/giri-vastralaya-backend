@@ -36,9 +36,9 @@ This file is the checklist the agent applies to every step and the final review 
 - [x] All money in integer paise
 - [x] Server-side price calculation only (centralized `price-calculation-service.js` + `checkout-validation-service.js` with `POST /api/v1/checkout/preview` and `POST /api/v1/checkout/validate` rejecting client-submitted prices, weights, discounts, shipping charges, taxes, and totals, and detecting stale checkouts via `409 CHECKOUT_CHANGED`)
 - [x] Atomic conditional stock decrement inside a transaction (`applyProductVariantStockUpdate` + `inventory-reservation-service.js` with `InventoryReservation` holds, deterministic item ordering, and multi-item rollback)
-- [x] Idempotency on order creation and payment events (`OrderIdempotency` scoped by `{ user, key }` with `requestHash` conflict detection on `POST /api/v1/orders`; payment/webhook idempotency in C4.6)
-- [ ] Razorpay payment and webhook signatures verified
-- [ ] Webhook events processed once
+- [x] Idempotency on order creation and payment events (`OrderIdempotency` scoped by `{ user, key }`, natural idempotency on `confirm-cod`, partial-unique `Payment` initiation lock, and `PaymentWebhookEvent` `{ provider, eventId }` atomic deduplication)
+- [x] Razorpay payment and webhook signatures verified (`verifyCheckoutSignature` against stored `razorpayOrderId` + `fetchRazorpayPayment` capture check; `verifyWebhookSignature` over `express.raw` bytes before `express.json()`)
+- [x] Webhook events processed once (`PaymentWebhookEvent` unique `{ provider, eventId }` with `PROCESSING | PROCESSED | IGNORED | FAILED` retry-safe recovery)
 - [x] Every stock change has an inventory log entry (`InventoryLog` append-only records for `sale`, `return`, `cancel`, `manual`, `correction`, `reservation`, `release`)
 - [ ] Reconciliation job compares payments and orders (Phase B-6)
 
@@ -101,3 +101,14 @@ This file is the checklist the agent applies to every step and the final review 
 - Processing the same webhook twice
 - Forgetting indexes on filter and sort fields
 - Committing keys or `.env`
+
+### Customer Order Read Security & Privacy (C4.8)
+- **Strict Ownership & IDOR Prevention:** All C4.8 endpoints (`GET /api/v1/orders`, `GET /api/v1/orders/:id`, `GET /api/v1/orders/:id/timeline`) require `protect` and filter directly on `user: req.user._id`; missing or cross-customer orders return `404 ORDER_NOT_FOUND`.
+- **Injection & Search Safety:** Zod `.strict()` rejects unknown query parameters and MongoDB operator objects; `search` is bounded (`<= 64` chars) and regex-escaped (`escapeRegex`).
+- **Customer-Safe Serialization:** Never exposes `razorpayKeySecret`, `webhookSecret`, signatures, raw provider payloads, `receipt`, `reconciliationRequired`, `reconciliationReason`, `failureCode`, `failureReason`, `lastFailedPaymentId`, `latePaymentId`, `conflictingPaymentIds`, `PaymentWebhookEvent`, `actorId`, or `actorType`.
+- **Read-Only Guarantee:** Zero writes occur on any C4.8 GET endpoint.
+
+### Admin Order Security & Auditability (C4.9)
+- **Authorization:** All `/api/v1/admin/orders*` routes require `protect` + `authorize('admin')`; customer tokens receive `403 FORBIDDEN`.
+- **Controlled Transitions:** `PATCH /api/v1/admin/orders/:id/status` restricts transitions to `CONFIRMED -> PROCESSING`, rejects unpaid online orders and uncommitted reservations, and never mutates inventory, coupons, or payment amounts.
+- **Auditability & Redaction:** Appends `{ actorType: 'admin', actorId, reason, timestamp }` atomically to `statusHistory` and logs structured audit metadata with `requestId` (never logging addresses, signatures, or secrets).

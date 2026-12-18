@@ -17,6 +17,8 @@ import CouponUsage from '../src/models/coupon-usage-model.js';
 import CouponUserCounter from '../src/models/coupon-user-counter-model.js';
 import Order from '../src/models/order-model.js';
 import OrderIdempotency from '../src/models/order-idempotency-model.js';
+import Payment from '../src/models/payment-model.js';
+import PaymentWebhookEvent from '../src/models/payment-webhook-event-model.js';
 import ShippingPincode from '../src/models/shipping-pincode-model.js';
 import ShippingRate from '../src/models/shipping-rate-model.js';
 import ShippingZone from '../src/models/shipping-zone-model.js';
@@ -42,6 +44,8 @@ const models = [
   { name: 'Counter', model: Counter },
   { name: 'Order', model: Order },
   { name: 'OrderIdempotency', model: OrderIdempotency },
+  { name: 'Payment', model: Payment },
+  { name: 'PaymentWebhookEvent', model: PaymentWebhookEvent },
   { name: 'InventoryReservation', model: InventoryReservation },
 ];
 

@@ -229,3 +229,20 @@ export const validateRequiredEnv = () => {
     getRefreshTokenReuseGraceWindowMs();
   }
 };
+
+export const getRazorpayKeyId = () => process.env.RAZORPAY_KEY_ID?.trim() || '';
+
+export const getRazorpayKeySecret = () => process.env.RAZORPAY_KEY_SECRET?.trim() || '';
+
+export const getRazorpayWebhookSecret = () => process.env.RAZORPAY_WEBHOOK_SECRET?.trim() || '';
+
+export const isRazorpayConfigured = () => Boolean(getRazorpayKeyId() && getRazorpayKeySecret());
+
+export const getRazorpayConfig = () => {
+  const keyId = getRazorpayKeyId();
+  const keySecret = getRazorpayKeySecret();
+  if (!keyId || !keySecret) {
+    return null;
+  }
+  return { keyId, keySecret };
+};

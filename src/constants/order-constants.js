@@ -72,6 +72,34 @@ export const ORDER_NUMBER_REGEX = /^GV-\d{8}-\d{6}$/;
 export const ORDER_NUMBER_MAX_RETRIES = 5;
 export const PENDING_ORDER_EXPIRY_BATCH_LIMIT = 100;
 
+export const ORDER_HISTORY_DEFAULT_PAGE = 1;
+export const ORDER_HISTORY_DEFAULT_LIMIT = 10;
+export const ORDER_HISTORY_MAX_LIMIT = 50;
+export const ADMIN_ORDER_DEFAULT_LIMIT = 20;
+export const ADMIN_ORDER_MAX_LIMIT = 100;
+export const ORDER_HISTORY_ITEM_PREVIEW_LIMIT = 3;
+export const ORDER_SEARCH_MAX_LENGTH = 64;
+export const ORDER_SORT_VALUES = ['newest', 'oldest'];
+
+export const ADMIN_ALLOWED_STATUS_TRANSITIONS = {
+  [ORDER_STATUSES.CONFIRMED]: [ORDER_STATUSES.PROCESSING],
+};
+
+export const ORDER_TIMELINE_DESCRIPTIONS = {
+  [ORDER_STATUSES.PENDING_PAYMENT]: 'Order placed, awaiting online payment',
+  [ORDER_STATUSES.PENDING_COD_CONFIRMATION]: 'Order placed, awaiting Cash on Delivery confirmation',
+  [ORDER_STATUSES.CONFIRMED]: 'Order confirmed',
+  [ORDER_STATUSES.PROCESSING]: 'Order is being processed',
+  [ORDER_STATUSES.PACKED]: 'Order has been packed',
+  [ORDER_STATUSES.SHIPPED]: 'Order has been shipped',
+  [ORDER_STATUSES.OUT_FOR_DELIVERY]: 'Order is out for delivery',
+  [ORDER_STATUSES.DELIVERED]: 'Order delivered',
+  [ORDER_STATUSES.CANCELLED]: 'Order cancelled',
+};
+
+export const ORDER_EXPIRED_TIMELINE_DESCRIPTION =
+  'Order expired because payment or confirmation was not completed in time';
+
 export const IMMUTABLE_ORDER_FIELDS = [
   'orderNumber',
   'user',
@@ -103,5 +131,16 @@ export default {
   ORDER_NUMBER_TIMEZONE,
   ORDER_NUMBER_REGEX,
   ORDER_NUMBER_MAX_RETRIES,
+  ORDER_HISTORY_DEFAULT_PAGE,
+  ORDER_HISTORY_DEFAULT_LIMIT,
+  ORDER_HISTORY_MAX_LIMIT,
+  ADMIN_ORDER_DEFAULT_LIMIT,
+  ADMIN_ORDER_MAX_LIMIT,
+  ORDER_HISTORY_ITEM_PREVIEW_LIMIT,
+  ORDER_SEARCH_MAX_LENGTH,
+  ORDER_SORT_VALUES,
+  ADMIN_ALLOWED_STATUS_TRANSITIONS,
+  ORDER_TIMELINE_DESCRIPTIONS,
+  ORDER_EXPIRED_TIMELINE_DESCRIPTION,
   IMMUTABLE_ORDER_FIELDS,
 };
