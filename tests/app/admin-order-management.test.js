@@ -13,8 +13,10 @@ import {
 } from '../../src/constants/order-constants.js';
 import { PROVIDER_PAYMENT_STATUSES } from '../../src/constants/payment-constants.js';
 import InventoryReservation from '../../src/models/inventory-reservation-model.js';
+import InventoryRestoration from '../../src/models/inventory-restoration-model.js';
 import Order from '../../src/models/order-model.js';
 import Payment from '../../src/models/payment-model.js';
+import RefundObligation from '../../src/models/refund-obligation-model.js';
 import User from '../../src/models/user-model.js';
 import { updateAdminOrderStatus } from '../../src/services/admin-order-service.js';
 import { createAccessToken } from '../../src/utils/token.js';
@@ -168,6 +170,8 @@ const originals = {
   orderUpdateOne: Order.updateOne,
   paymentFindOne: Payment.findOne,
   reservationFindOne: InventoryReservation.findOne,
+  restorationCountDocuments: InventoryRestoration.countDocuments,
+  refundCountDocuments: RefundObligation.countDocuments,
 };
 
 afterEach(() => {
@@ -178,6 +182,8 @@ afterEach(() => {
   Order.findById = originals.orderFindById;
   Order.findOneAndUpdate = originals.orderFindOneAndUpdate;
   Order.updateOne = originals.orderUpdateOne;
+  InventoryRestoration.countDocuments = originals.restorationCountDocuments;
+  RefundObligation.countDocuments = originals.refundCountDocuments;
   Payment.findOne = originals.paymentFindOne;
   InventoryReservation.findOne = originals.reservationFindOne;
 });
@@ -317,6 +323,8 @@ test('GET /api/v1/admin/orders/stats routes cleanly before /:id, computes counts
   const adminToken = createAccessToken(adminUser);
 
   let capturedPipeline = null;
+  InventoryRestoration.countDocuments = async () => 2;
+  RefundObligation.countDocuments = async () => 1;
   Order.aggregate = async (pipeline) => {
     capturedPipeline = pipeline;
     return [

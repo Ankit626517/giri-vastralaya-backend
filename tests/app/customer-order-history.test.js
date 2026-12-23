@@ -424,6 +424,7 @@ test('Serializers handle item preview limits, pending COD/online, expired orders
   assert.deepEqual(deriveCustomerActionEligibility(pendingCod), {
     canConfirmCod: true,
     canInitiatePayment: false,
+    canCancel: true,
     isReservationExpired: false,
   });
 
@@ -436,6 +437,7 @@ test('Serializers handle item preview limits, pending COD/online, expired orders
   assert.deepEqual(deriveCustomerActionEligibility(pendingOnline), {
     canConfirmCod: false,
     canInitiatePayment: true,
+    canCancel: true,
     isReservationExpired: false,
   });
 
@@ -448,6 +450,7 @@ test('Serializers handle item preview limits, pending COD/online, expired orders
   assert.deepEqual(deriveCustomerActionEligibility(expiredOnline), {
     canConfirmCod: false,
     canInitiatePayment: false,
+    canCancel: true,
     isReservationExpired: true,
   });
 
@@ -485,7 +488,7 @@ test('Serializers handle item preview limits, pending COD/online, expired orders
   assert.equal(safePayment.paidAt, null);
 
   const details = formatCustomerOrderDetails(makeOrderDoc());
-  assert.equal(details.eligibility.canCancel, undefined);
+  assert.equal(details.eligibility.canCancel, true);
   assert.equal(details.eligibility.canReturn, undefined);
   assert.equal(details.eligibility.canRefund, undefined);
 });

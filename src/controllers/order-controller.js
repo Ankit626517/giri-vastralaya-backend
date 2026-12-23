@@ -1,4 +1,9 @@
 import { confirmCodOrder } from '../services/cod-confirmation-service.js';
+import {
+  getCustomerInvoiceDetails,
+  getCustomerInvoiceDownloadUrl,
+} from '../services/invoice-service.js';
+import { getCustomerOrderTracking } from '../services/order-dispatch-service.js';
 import { placeOrder } from '../services/order-placement-service.js';
 import {
   getCustomerOrderDetails,
@@ -29,11 +34,19 @@ export const placeOrderController = async (req, res, next) => {
       );
     }
 
-    const { addressId, shippingRateId, couponCode, paymentMethod, checkoutFingerprint } = req.body;
+    const {
+      addressId,
+      billingAddressId,
+      shippingRateId,
+      couponCode,
+      paymentMethod,
+      checkoutFingerprint,
+    } = req.body;
 
     const { order, idempotentRetry } = await placeOrder({
       userId: req.user._id,
       addressId,
+      billingAddressId: billingAddressId || null,
       shippingRateId,
       couponCode: couponCode || null,
       paymentMethod,
@@ -140,10 +153,65 @@ export const getCustomerOrderTimelineController = async (req, res, next) => {
   }
 };
 
+export const getCustomerOrderTrackingController = async (req, res, next) => {
+  try {
+    const tracking = await getCustomerOrderTracking({
+      orderId: req.params.id,
+      userId: req.user._id,
+    });
+
+    res.status(200).json({
+      success: true,
+      message: 'Order tracking details fetched successfully',
+      data: tracking,
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const getCustomerOrderInvoiceController = async (req, res, next) => {
+  try {
+    const invoice = await getCustomerInvoiceDetails({
+      orderId: req.params.id,
+      userId: req.user._id,
+    });
+
+    res.status(200).json({
+      success: true,
+      message: 'Order invoice details fetched successfully',
+      data: invoice,
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const downloadCustomerOrderInvoiceController = async (req, res, next) => {
+  try {
+    const download = await getCustomerInvoiceDownloadUrl({
+      orderId: req.params.id,
+      userId: req.user._id,
+    });
+
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.status(200).json({
+      success: true,
+      message: 'Invoice download URL generated successfully',
+      data: download,
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
 export default {
   listCustomerOrdersController,
   getCustomerOrderDetailsController,
   getCustomerOrderTimelineController,
+  getCustomerOrderTrackingController,
+  getCustomerOrderInvoiceController,
+  downloadCustomerOrderInvoiceController,
   placeOrderController,
   confirmCodOrderController,
   initiatePaymentController,

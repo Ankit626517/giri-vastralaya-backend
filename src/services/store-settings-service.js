@@ -18,6 +18,8 @@ const mergeSection = (baseSection, patchSection) => {
 const mergeStoreSettingsState = (existing, updates) => {
   const baseGeneral = existing.general || cloneDefaults().general;
   const patchGeneral = updates.general || {};
+  const baseTax = existing.tax || cloneDefaults().tax;
+  const patchTax = updates.tax || {};
 
   return {
     general: {
@@ -35,7 +37,14 @@ const mergeStoreSettingsState = (existing, updates) => {
       existing.returnPolicy || cloneDefaults().returnPolicy,
       updates.returnPolicy,
     ),
-    tax: mergeSection(existing.tax || cloneDefaults().tax, updates.tax),
+    tax: {
+      ...baseTax,
+      ...patchTax,
+      apparelRule: mergeSection(
+        baseTax.apparelRule || cloneDefaults().tax.apparelRule,
+        patchTax.apparelRule,
+      ),
+    },
     availability: mergeSection(
       existing.availability || cloneDefaults().availability,
       updates.availability,
@@ -97,6 +106,44 @@ export const validateMergedStoreSettings = (merged) => {
   if (tax.gstRegistered && !tax.gstin) {
     throw new AppError(
       'GSTIN is required when gstRegistered is true',
+      400,
+      'STORE_SETTINGS_INVALID',
+    );
+  }
+
+  if (
+    tax.apparelRule?.enabled &&
+    (tax.apparelRule.thresholdPaise === null ||
+      tax.apparelRule.thresholdPaise === undefined ||
+      tax.apparelRule.belowThresholdPercent === null ||
+      tax.apparelRule.belowThresholdPercent === undefined ||
+      tax.apparelRule.aboveThresholdPercent === null ||
+      tax.apparelRule.aboveThresholdPercent === undefined)
+  ) {
+    throw new AppError(
+      'apparelRule requires thresholdPaise, belowThresholdPercent, and aboveThresholdPercent when enabled',
+      400,
+      'STORE_SETTINGS_INVALID',
+    );
+  }
+
+  if (
+    tax.shippingTaxMode === 'separate' &&
+    (tax.shippingTaxRatePercent === null || tax.shippingTaxRatePercent === undefined)
+  ) {
+    throw new AppError(
+      'shippingTaxRatePercent is required when shippingTaxMode is separate',
+      400,
+      'STORE_SETTINGS_INVALID',
+    );
+  }
+
+  if (
+    tax.codTaxMode === 'separate' &&
+    (tax.codTaxRatePercent === null || tax.codTaxRatePercent === undefined)
+  ) {
+    throw new AppError(
+      'codTaxRatePercent is required when codTaxMode is separate',
       400,
       'STORE_SETTINGS_INVALID',
     );

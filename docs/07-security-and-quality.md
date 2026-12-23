@@ -112,3 +112,21 @@ This file is the checklist the agent applies to every step and the final review 
 - **Authorization:** All `/api/v1/admin/orders*` routes require `protect` + `authorize('admin')`; customer tokens receive `403 FORBIDDEN`.
 - **Controlled Transitions:** `PATCH /api/v1/admin/orders/:id/status` restricts transitions to `CONFIRMED -> PROCESSING`, rejects unpaid online orders and uncommitted reservations, and never mutates inventory, coupons, or payment amounts.
 - **Auditability & Redaction:** Appends `{ actorType: 'admin', actorId, reason, timestamp }` atomically to `statusHistory` and logs structured audit metadata with `requestId` (never logging addresses, signatures, or secrets).
+
+### Manual Dispatch & Tracking Security (C4.10)
+- **Tracking URL Safety:** Validates `trackingUrl` as strict `https:` with no embedded username/password; backend never fetches or crawls supplied URLs.
+- **Email HTML Escaping:** `sendOrderDispatchedEmail` escapes all dynamic HTML fields (`escapeHtml`) and is executed post-commit outside transactions.
+- **Financial & Inventory Integrity:** Dispatch and shipment correction never modify `paymentStatus` (COD remains `PENDING`), inventory, coupons, cart, or immutable snapshots.
+
+### Invoice & Tax Security (C4.11)
+- **Fail-Closed Tax Gate:** `StoreSettings.tax.taxPolicyApproved` defaults to `false`; unapproved or incomplete tax configurations block invoice issuance (`INVOICE_TAX_CONFIGURATION_INCOMPLETE`) rather than inventing statutory defaults.
+- **Private S3 & Presigned URLs:** Invoice PDFs are stored in the private S3 bucket (`private/invoices/{fy}/{invoiceId}.pdf`) with no public ACL/CloudFront URL. Download endpoints return 300-second presigned URLs with `Cache-Control: private, no-store`, never persisted or logged.
+- **Immutability & Historical Safety:** `Invoice` pre-hooks reject hard deletions; issued `invoiceNumber`, `issuedAt`, and snapshots never change. Historical orders lacking `taxSnapshot` fail closed rather than fabricating tax breakdowns.
+
+### Order Cancellation, Restoration & Notification Security (C4.12)
+- **Authorization & Ownership (Implemented & Automated-Test Verified):** Customer cancellation, eligibility, and notification endpoints strictly scope queries by `req.user._id` (cross-customer returns `404`). Admin cancellation, restoration, and notification endpoints require `protect` + `authorize('admin')`.
+- **Reason & Input Validation (Implemented & Automated-Test Verified):** Strict Zod schemas enforce actor-specific reason code allowlists, mandatory `reasonNote` for `OTHER`, max 500 chars, and reject unknown fields, client-provided actor IDs, timestamps, refund amounts, and partial cancellation payloads.
+- **Data Redaction (Implemented & Automated-Test Verified):** Internal fraud/operational reasons (`SUSPECTED_FRAUD`, `OPERATIONAL_ISSUE`), admin IDs, internal reconciliation notes, provider payment IDs, and notification `eventKey`/`recipientId` fields are redacted from customer responses.
+- **Concurrency, Idempotency & Atomicity (Implemented & Automated-Test Verified):** Conditional `findOneAndUpdate` (`status` + `__v`) guarantees mutual exclusion across duplicate cancellations, cancellation vs dispatch (`Order` + `Invoice.issuedAt` tx), and restoration resolution. Attempt-specific immutable S3 keys (`{invoiceId}-{workerLockId}.pdf`) eliminate stale worker overwrite races (INV-01).
+- **Rate Limiting & Email Safety (Implemented & Automated-Test Verified):** Dedicated rate limiters guard cancellation, restoration resolution, and notification mutations. Post-commit emails HTML-escape untrusted content and never roll back committed database transactions on SMTP failure.
+- **Pending Production Verification:** Actual Razorpay test-mode capture/webhook smoke tests, live S3 private bucket policy verification, actual SMTP delivery verification, accountant-approved GST policy (`taxPolicyApproved: true`), and C4.14 refund execution.

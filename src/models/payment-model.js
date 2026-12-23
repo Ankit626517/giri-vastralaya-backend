@@ -119,6 +119,22 @@ const paymentSchema = new Schema(
       type: [String],
       default: [],
     },
+    capturedPayments: {
+      type: [
+        new Schema(
+          {
+            razorpayPaymentId: { type: String, required: true, trim: true },
+            amount: { type: Number, required: true },
+            currency: { type: String, required: true, default: PAYMENT_CURRENCY },
+            capturedAt: { type: Date, required: true },
+            source: { type: String, trim: true, default: 'unknown' },
+            recordedAt: { type: Date, default: Date.now },
+          },
+          { _id: false },
+        ),
+      ],
+      default: [],
+    },
     capturedAt: {
       type: Date,
       default: null,

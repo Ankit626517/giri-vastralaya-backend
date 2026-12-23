@@ -1,5 +1,11 @@
 import mongoose from 'mongoose';
 
+import {
+  NOTIFICATION_RESOURCE_TYPES,
+  NOTIFICATION_TYPES,
+  REFUND_OBLIGATION_SOURCES,
+  REFUND_OBLIGATION_TYPES,
+} from '../constants/cancellation-constants.js';
 import { COUPON_USAGE_STATUSES } from '../constants/coupon-constants.js';
 import { RESERVATION_STATUSES } from '../constants/inventory-reservation-constants.js';
 import { ORDER_STATUSES, PAYMENT_METHODS, PAYMENT_STATUSES } from '../constants/order-constants.js';
@@ -20,8 +26,10 @@ import { AppError } from '../utils/app-error.js';
 import logger from '../utils/logger.js';
 import { consumePurchasedCartItems } from './cart-service.js';
 import { commitCouponUsage } from './coupon-reservation-service.js';
-import { sendOrderConfirmationEmail } from './email-service.js';
+import { sendLatePaymentRefundPendingEmail, sendOrderConfirmationEmail } from './email-service.js';
 import { commitInventoryReservation } from './inventory-reservation-service.js';
+import { persistAdminNotifications, persistCustomerNotification } from './notification-service.js';
+import { createRefundObligation } from './refund-obligation-service.js';
 
 export const formatOnlineConfirmedOrderResponse = ({ order, payment }) => ({
   orderId: order._id.toString(),
@@ -146,6 +154,9 @@ export const confirmOnlinePaymentOrder = async ({
         }
 
         // Different captured payment for an already-paid order: preserve evidence and flag reconciliation
+        const alreadyRecorded = (payment.capturedPayments || []).some(
+          (cp) => cp.razorpayPaymentId === razorpayPaymentId,
+        );
         const flaggedPayment = await Payment.findOneAndUpdate(
           { _id: payment._id },
           {
@@ -158,9 +169,53 @@ export const confirmOnlinePaymentOrder = async ({
             $addToSet: {
               conflictingPaymentIds: razorpayPaymentId,
             },
+            ...(!alreadyRecorded
+              ? {
+                  $push: {
+                    capturedPayments: {
+                      razorpayPaymentId,
+                      amount,
+                      currency,
+                      capturedAt: now,
+                      source: actorType === 'webhook' ? 'webhook' : 'verification',
+                      recordedAt: now,
+                    },
+                  },
+                }
+              : {}),
           },
           { returnDocument: 'after', session },
         ).lean();
+
+        const conflictOb = await createRefundObligation({
+          order,
+          payment: flaggedPayment || payment,
+          provider: PAYMENT_PROVIDERS.RAZORPAY,
+          providerPaymentId: razorpayPaymentId,
+          currency,
+          capturedAmount: amount,
+          previouslyRefundedAmount: 0,
+          obligationType: REFUND_OBLIGATION_TYPES.DUPLICATE_PAYMENT_CONFLICT,
+          source:
+            actorType === 'webhook'
+              ? REFUND_OBLIGATION_SOURCES.RAZORPAY_WEBHOOK
+              : REFUND_OBLIGATION_SOURCES.PAYMENT_VERIFICATION,
+          reconciliationRequired: true,
+          reconciliationReason: 'DUPLICATE_CAPTURED_PAYMENT_CONFLICT',
+          session,
+        });
+
+        await persistAdminNotifications({
+          type: NOTIFICATION_TYPES.LATE_PAYMENT_RECONCILIATION_REQUIRED,
+          title: 'Duplicate captured payment conflict',
+          message: `Order ${order.orderNumber} received a conflicting captured payment (${razorpayPaymentId}).`,
+          resourceType: NOTIFICATION_RESOURCE_TYPES.REFUND_OBLIGATION,
+          resourceId: conflictOb.obligation._id,
+          metadata: { orderId: order._id.toString(), orderNumber: order.orderNumber },
+          eventKey: `duplicate-payment-conflict:${razorpayPaymentId}`,
+          session,
+        });
+
         await markWebhookEventProcessedInSession({ webhookEventId, now, session });
         outcome = {
           status: 'CONFLICT_RECONCILIATION_REQUIRED',
@@ -168,6 +223,7 @@ export const confirmOnlinePaymentOrder = async ({
           conflictReconciliation: true,
           order,
           payment: flaggedPayment || payment,
+          refundObligation: conflictOb.obligation,
         };
         return;
       }
@@ -207,6 +263,9 @@ export const confirmOnlinePaymentOrder = async ({
       if (lateReason) {
         // Never resurrect expired/cancelled orders or commit released reservations.
         // Preserve verified financial evidence for manual reconciliation / future refund.
+        const alreadyRecorded = (payment.capturedPayments || []).some(
+          (cp) => cp.razorpayPaymentId === razorpayPaymentId,
+        );
         const latePayment = await Payment.findOneAndUpdate(
           { _id: payment._id },
           {
@@ -218,12 +277,85 @@ export const confirmOnlinePaymentOrder = async ({
               capturedAt: payment.capturedAt || now,
               reconciliationRequired: true,
               reconciliationReason: lateReason,
-              latePaymentId: razorpayPaymentId,
-              latePaymentAmount: amount,
+              latePaymentId: payment.latePaymentId || razorpayPaymentId,
+              latePaymentAmount: payment.latePaymentAmount ?? amount,
             },
+            $addToSet: {
+              ...(payment.razorpayPaymentId && payment.razorpayPaymentId !== razorpayPaymentId
+                ? { conflictingPaymentIds: razorpayPaymentId }
+                : {}),
+            },
+            ...(!alreadyRecorded
+              ? {
+                  $push: {
+                    capturedPayments: {
+                      razorpayPaymentId,
+                      amount,
+                      currency,
+                      capturedAt: now,
+                      source: actorType === 'webhook' ? 'webhook' : 'verification',
+                      recordedAt: now,
+                    },
+                  },
+                }
+              : {}),
           },
           { returnDocument: 'after', session },
         ).lean();
+
+        // Create durable refund obligation idempotently inside the transaction
+        const obRes = await createRefundObligation({
+          order,
+          payment: latePayment || payment,
+          provider: PAYMENT_PROVIDERS.RAZORPAY,
+          providerPaymentId: razorpayPaymentId,
+          currency,
+          capturedAmount: amount,
+          previouslyRefundedAmount: 0,
+          obligationType: REFUND_OBLIGATION_TYPES.LATE_PAYMENT_CAPTURE,
+          source:
+            actorType === 'webhook'
+              ? REFUND_OBLIGATION_SOURCES.RAZORPAY_WEBHOOK
+              : actorType === 'system'
+                ? REFUND_OBLIGATION_SOURCES.PAYMENT_RECONCILIATION
+                : REFUND_OBLIGATION_SOURCES.PAYMENT_VERIFICATION,
+          reconciliationRequired: true,
+          reconciliationReason: lateReason,
+          session,
+        });
+
+        await persistAdminNotifications({
+          type: NOTIFICATION_TYPES.LATE_PAYMENT_RECONCILIATION_REQUIRED,
+          title: 'Late payment capture requires reconciliation',
+          message: `Order ${order.orderNumber} received a captured payment after ${lateReason}.`,
+          resourceType: NOTIFICATION_RESOURCE_TYPES.REFUND_OBLIGATION,
+          resourceId: obRes.obligation._id,
+          metadata: {
+            orderId: order._id.toString(),
+            orderNumber: order.orderNumber,
+            reason: lateReason,
+          },
+          eventKey: `late-payment-reconciliation:${razorpayPaymentId}`,
+          session,
+        });
+
+        if (order.status === ORDER_STATUSES.CANCELLED) {
+          await persistCustomerNotification({
+            userId: order.user,
+            type: NOTIFICATION_TYPES.REFUND_OBLIGATION_CREATED,
+            title: 'Payment received for cancelled order',
+            message: `We received payment for cancelled order ${order.orderNumber}. Your order remains cancelled and a refund obligation has been recorded.`,
+            resourceType: NOTIFICATION_RESOURCE_TYPES.REFUND_OBLIGATION,
+            resourceId: obRes.obligation._id,
+            metadata: {
+              orderNumber: order.orderNumber,
+              outstandingRefundAmount: obRes.obligation.outstandingRefundAmount,
+              currency: obRes.obligation.currency,
+            },
+            eventKey: `refund-obligation-created:${obRes.obligation._id.toString()}`,
+            session,
+          });
+        }
 
         await markWebhookEventProcessedInSession({ webhookEventId, now, session });
         outcome = {
@@ -232,6 +364,9 @@ export const confirmOnlinePaymentOrder = async ({
           reason: lateReason,
           order,
           payment: latePayment || payment,
+          refundObligation: obRes.obligation,
+          newLateObligation: !obRes.alreadyExists,
+          capturedAmount: amount,
         };
         return;
       }
@@ -327,6 +462,25 @@ export const confirmOnlinePaymentOrder = async ({
       });
     } catch (err) {
       logger.warn('Failed to send online order confirmation email', {
+        orderId: outcome.order._id?.toString(),
+        error: err.message,
+      });
+    }
+  } else if (
+    outcome?.status === 'LATE_PAYMENT_RECONCILIATION_REQUIRED' &&
+    outcome.newLateObligation &&
+    outcome.order?.status === ORDER_STATUSES.CANCELLED &&
+    outcome.order?.customerSnapshot?.email
+  ) {
+    try {
+      await sendLatePaymentRefundPendingEmail({
+        recipient: outcome.order.customerSnapshot.email,
+        name: outcome.order.customerSnapshot.name,
+        orderNumber: outcome.order.orderNumber,
+        capturedAmountPaise: outcome.capturedAmount ?? outcome.order.pricingSnapshot.grandTotal,
+      });
+    } catch (err) {
+      logger.warn('Failed to send late payment refund pending email', {
         orderId: outcome.order._id?.toString(),
         error: err.message,
       });

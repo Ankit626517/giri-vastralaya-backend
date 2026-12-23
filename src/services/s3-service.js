@@ -94,6 +94,8 @@ export const createPresignedReadUrl = async ({
   key,
   isPrivate = false,
   expiresIn = 900,
+  responseContentDisposition = null,
+  responseContentType = null,
   client = s3Client,
 }) => {
   const bucket = getBucket(isPrivate);
@@ -101,6 +103,10 @@ export const createPresignedReadUrl = async ({
   const command = new GetObjectCommand({
     Bucket: bucket,
     Key: key,
+    ...(responseContentDisposition
+      ? { ResponseContentDisposition: responseContentDisposition }
+      : {}),
+    ...(responseContentType ? { ResponseContentType: responseContentType } : {}),
   });
 
   return getSignedUrl(client, command, { expiresIn });

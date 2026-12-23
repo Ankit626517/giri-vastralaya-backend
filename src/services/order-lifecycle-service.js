@@ -290,6 +290,7 @@ export const buildOrderSnapshotPayload = ({
   orderNumber,
   user,
   address,
+  billingAddress = null,
   orderItemsMeta = [],
   shippingQuoteMethod,
   shippingZoneId = null,
@@ -334,9 +335,13 @@ export const buildOrderSnapshotPayload = ({
       lineMerchandiseSubtotal: line.lineMerchandiseSubtotal,
       productDiscount: line.lineProductDiscount,
       allocatedCouponDiscount: line.allocatedCouponDiscount,
+      taxableValue: line.taxableValue ?? 0,
       taxAmount,
-      gstPercent: meta.gstPercent ?? null,
-      hsnCode: meta.hsnCode ?? null,
+      cgstAmount: line.cgstAmount ?? 0,
+      sgstAmount: line.sgstAmount ?? 0,
+      igstAmount: line.igstAmount ?? 0,
+      gstPercent: line.gstPercent ?? meta.gstPercent ?? null,
+      hsnCode: line.hsnCode ?? meta.hsnCode ?? null,
       finalLineAmount,
     };
   });
@@ -352,6 +357,8 @@ export const buildOrderSnapshotPayload = ({
       : ORDER_STATUSES.PENDING_PAYMENT;
 
   const initialPaymentStatus = PAYMENT_STATUSES.PENDING;
+
+  const resolvedBilling = billingAddress || address;
 
   return {
     orderNumber,
@@ -378,6 +385,20 @@ export const buildOrderSnapshotPayload = ({
       countryCode: 'IN',
       type: address.type || 'home',
     },
+    billingAddressSnapshot: {
+      name: resolvedBilling.name,
+      phone: resolvedBilling.phone,
+      alternatePhone: resolvedBilling.alternatePhone ?? null,
+      line1: resolvedBilling.line1,
+      line2: resolvedBilling.line2 ?? null,
+      landmark: resolvedBilling.landmark ?? null,
+      city: resolvedBilling.city,
+      state: resolvedBilling.state,
+      pincode: resolvedBilling.pincode,
+      countryCode: 'IN',
+      type: resolvedBilling.type || 'home',
+    },
+    taxSnapshot: pricingPreview.tax?.snapshot || null,
     items,
     pricingSnapshot: {
       ...pricingPreview.pricing,

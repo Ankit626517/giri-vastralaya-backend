@@ -12,6 +12,11 @@ import {
   SUPPORTED_CURRENCY,
   TAX_PRICING_MODES,
 } from '../constants/store-settings-constants.js';
+import {
+  SAC_CODE_REGEX,
+  SHIPPING_COD_TAX_MODES,
+  TAX_ROUNDING_MODES,
+} from '../constants/tax-constants.js';
 
 const { Schema, model } = mongoose;
 
@@ -227,6 +232,63 @@ const storeSettingsSchema = new Schema(
         type: String,
         enum: TAX_PRICING_MODES,
         default: DEFAULT_STORE_SETTINGS.tax.taxPricingMode,
+      },
+      taxPolicyApproved: {
+        type: Boolean,
+        default: DEFAULT_STORE_SETTINGS.tax.taxPolicyApproved,
+      },
+      sellerStateCode: {
+        type: String,
+        trim: true,
+        default: null,
+      },
+      apparelRule: {
+        enabled: { type: Boolean, default: false },
+        thresholdPaise: { type: Number, default: null, validate: isNullableSafeInt },
+        belowThresholdPercent: { type: Number, default: null, min: 0, max: 28 },
+        aboveThresholdPercent: { type: Number, default: null, min: 0, max: 28 },
+      },
+      shippingTaxMode: {
+        type: String,
+        enum: SHIPPING_COD_TAX_MODES,
+        default: DEFAULT_STORE_SETTINGS.tax.shippingTaxMode,
+      },
+      shippingTaxRatePercent: { type: Number, default: null, min: 0, max: 28 },
+      shippingSacCode: {
+        type: String,
+        trim: true,
+        default: null,
+        validate: {
+          validator: (v) => v === null || v === undefined || SAC_CODE_REGEX.test(v),
+          message: 'shippingSacCode must be 4 to 8 digits',
+        },
+      },
+      codTaxMode: {
+        type: String,
+        enum: SHIPPING_COD_TAX_MODES,
+        default: DEFAULT_STORE_SETTINGS.tax.codTaxMode,
+      },
+      codTaxRatePercent: { type: Number, default: null, min: 0, max: 28 },
+      codSacCode: {
+        type: String,
+        trim: true,
+        default: null,
+        validate: {
+          validator: (v) => v === null || v === undefined || SAC_CODE_REGEX.test(v),
+          message: 'codSacCode must be 4 to 8 digits',
+        },
+      },
+      roundingMode: {
+        type: String,
+        enum: TAX_ROUNDING_MODES,
+        default: DEFAULT_STORE_SETTINGS.tax.roundingMode,
+      },
+      invoicePrefix: {
+        type: String,
+        trim: true,
+        uppercase: true,
+        maxlength: 10,
+        default: DEFAULT_STORE_SETTINGS.tax.invoicePrefix,
       },
     },
     availability: {

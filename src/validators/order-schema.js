@@ -8,11 +8,16 @@ import {
   ORDER_HISTORY_DEFAULT_LIMIT,
   ORDER_HISTORY_DEFAULT_PAGE,
   ORDER_HISTORY_MAX_LIMIT,
+  ORDER_NUMBER_TIMEZONE,
   ORDER_SEARCH_MAX_LENGTH,
   ORDER_SORT_VALUES,
   ORDER_STATUS_VALUES,
   PAYMENT_METHOD_VALUES,
   PAYMENT_STATUS_VALUES,
+  SHIPMENT_CORRECTION_REASON_MAX_LENGTH,
+  SHIPMENT_COURIER_MAX_LENGTH,
+  SHIPMENT_TRACKING_NUMBER_MAX_LENGTH,
+  SHIPMENT_TRACKING_URL_MAX_LENGTH,
 } from '../constants/order-constants.js';
 
 const objectIdString = z
@@ -36,6 +41,7 @@ export const placeOrderRequestSchema = z.object({
   body: z
     .object({
       addressId: objectIdString,
+      billingAddressId: objectIdString.optional().nullable(),
       shippingRateId: objectIdString,
       couponCode: z
         .string()
@@ -256,6 +262,132 @@ export const updateAdminOrderStatusRequestSchema = z.object({
   query: emptyObject,
 });
 
+const getCurrentIstDateString = () =>
+  new Intl.DateTimeFormat('en-CA', {
+    timeZone: ORDER_NUMBER_TIMEZONE,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date());
+
+const isValidCalendarDateString = (val) => {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(val)) return false;
+  const [y, m, d] = val.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
+};
+
+const safeHttpsUrlSchema = z
+  .string()
+  .trim()
+  .max(
+    SHIPMENT_TRACKING_URL_MAX_LENGTH,
+    `trackingUrl cannot exceed ${SHIPMENT_TRACKING_URL_MAX_LENGTH} characters`,
+  )
+  .refine(
+    (val) => {
+      try {
+        const parsed = new URL(val);
+        return parsed.protocol === 'https:' && !parsed.username && !parsed.password;
+      } catch {
+        return false;
+      }
+    },
+    { message: 'trackingUrl must be a valid HTTPS URL without embedded credentials' },
+  );
+
+const courierNameSchema = z
+  .string()
+  .trim()
+  .min(1, 'courierName is required')
+  .max(
+    SHIPMENT_COURIER_MAX_LENGTH,
+    `courierName cannot exceed ${SHIPMENT_COURIER_MAX_LENGTH} characters`,
+  );
+
+const hasControlChars = (val) =>
+  Array.from(val).some((ch) => {
+    const code = ch.charCodeAt(0);
+    return code < 32 || code === 127;
+  });
+
+const trackingNumberSchema = z
+  .string()
+  .trim()
+  .min(1, 'trackingNumber is required')
+  .max(
+    SHIPMENT_TRACKING_NUMBER_MAX_LENGTH,
+    `trackingNumber cannot exceed ${SHIPMENT_TRACKING_NUMBER_MAX_LENGTH} characters`,
+  )
+  .refine((val) => !hasControlChars(val), {
+    message: 'trackingNumber cannot contain control characters',
+  });
+
+const calendarDateSchema = z.string().trim().refine(isValidCalendarDateString, {
+  message: 'estimatedDeliveryDate must be a valid YYYY-MM-DD calendar date',
+});
+
+export const dispatchOrderRequestSchema = z.object({
+  body: z
+    .object({
+      courierName: courierNameSchema,
+      trackingNumber: trackingNumberSchema,
+      trackingUrl: safeHttpsUrlSchema.optional().nullable(),
+      estimatedDeliveryDate: calendarDateSchema
+        .refine((val) => val >= getCurrentIstDateString(), {
+          message: 'estimatedDeliveryDate cannot be earlier than the current IST date',
+        })
+        .optional()
+        .nullable(),
+    })
+    .strict(),
+  params: z
+    .object({
+      id: objectIdString,
+    })
+    .strict(),
+  query: emptyObject,
+});
+
+export const correctShipmentRequestSchema = z.object({
+  body: z
+    .object({
+      courierName: courierNameSchema.optional(),
+      trackingNumber: trackingNumberSchema.optional(),
+      trackingUrl: safeHttpsUrlSchema.optional().nullable(),
+      estimatedDeliveryDate: calendarDateSchema.optional().nullable(),
+      reason: z
+        .string()
+        .trim()
+        .min(1, 'reason is required')
+        .max(
+          SHIPMENT_CORRECTION_REASON_MAX_LENGTH,
+          `reason cannot exceed ${SHIPMENT_CORRECTION_REASON_MAX_LENGTH} characters`,
+        ),
+    })
+    .strict()
+    .refine(
+      (data) =>
+        data.courierName !== undefined ||
+        data.trackingNumber !== undefined ||
+        data.trackingUrl !== undefined ||
+        data.estimatedDeliveryDate !== undefined,
+      {
+        message:
+          'At least one permitted shipment field (courierName, trackingNumber, trackingUrl, estimatedDeliveryDate) is required',
+      },
+    ),
+  params: z
+    .object({
+      id: objectIdString,
+    })
+    .strict(),
+  query: emptyObject,
+});
+
+export const adminShipmentRequestSchema = confirmCodOrderRequestSchema;
+export const customerTrackingRequestSchema = confirmCodOrderRequestSchema;
+
 export default {
   idempotencyKeySchema,
   placeOrderRequestSchema,
@@ -267,4 +399,8 @@ export default {
   listAdminOrdersQuerySchema,
   adminOrderStatsQuerySchema,
   updateAdminOrderStatusRequestSchema,
+  dispatchOrderRequestSchema,
+  correctShipmentRequestSchema,
+  adminShipmentRequestSchema,
+  customerTrackingRequestSchema,
 };

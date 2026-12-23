@@ -328,8 +328,126 @@ export const releaseCouponUsage = async ({
   });
 };
 
+/**
+ * Releases a RESERVED coupon usage or reverses a REDEEMED coupon usage upon order cancellation.
+ * Idempotent for already RELEASED, EXPIRED, or REVERSED records.
+ * Uses conditional {$gt: 0} counter guards to prevent underflow.
+ */
+export const reverseCouponUsage = async ({
+  orderId,
+  reason = 'order_cancelled',
+  now = new Date(),
+  session: callerSession = null,
+}) => {
+  return runWithOptionalTransaction(callerSession, async (session) => {
+    const sessionOpt = session ? { session } : {};
+
+    const existing = await CouponUsage.findOne({ order: orderId }, null, sessionOpt).lean();
+    if (!existing) {
+      throw new AppError(
+        'Coupon usage record not found for order',
+        409,
+        'COUPON_RESTORATION_INCONSISTENT',
+      );
+    }
+
+    if (
+      existing.status === COUPON_USAGE_STATUSES.RELEASED ||
+      existing.status === COUPON_USAGE_STATUSES.EXPIRED ||
+      existing.status === COUPON_USAGE_STATUSES.REVERSED
+    ) {
+      return { couponUsage: existing, alreadyRestored: true };
+    }
+
+    if (existing.status === COUPON_USAGE_STATUSES.RESERVED) {
+      const released = await CouponUsage.findOneAndUpdate(
+        { _id: existing._id, status: COUPON_USAGE_STATUSES.RESERVED },
+        {
+          $set: {
+            status: COUPON_USAGE_STATUSES.RELEASED,
+            releasedAt: now,
+            releaseReason: reason,
+          },
+        },
+        { returnDocument: 'after', ...sessionOpt },
+      ).lean();
+
+      if (!released) {
+        return { couponUsage: existing, alreadyRestored: true };
+      }
+
+      const updatedCoupon = await Coupon.findOneAndUpdate(
+        { _id: released.coupon, reservedCount: { $gt: 0 } },
+        { $inc: { reservedCount: -1 } },
+        { returnDocument: 'after', ...sessionOpt },
+      );
+      if (!updatedCoupon) {
+        throw new AppError(
+          'Coupon reservedCount counter is inconsistent and cannot be decremented',
+          409,
+          'COUPON_RESTORATION_INCONSISTENT',
+        );
+      }
+
+      await CouponUserCounter.findOneAndUpdate(
+        { coupon: released.coupon, user: released.user, activeCount: { $gt: 0 } },
+        { $inc: { activeCount: -1 } },
+        { returnDocument: 'after', ...sessionOpt },
+      );
+
+      return { couponUsage: released, alreadyRestored: false };
+    }
+
+    if (existing.status === COUPON_USAGE_STATUSES.REDEEMED) {
+      const reversed = await CouponUsage.findOneAndUpdate(
+        { _id: existing._id, status: COUPON_USAGE_STATUSES.REDEEMED },
+        {
+          $set: {
+            status: COUPON_USAGE_STATUSES.REVERSED,
+            reversedAt: now,
+            reversalReason: reason,
+          },
+        },
+        { returnDocument: 'after', ...sessionOpt },
+      ).lean();
+
+      if (!reversed) {
+        return { couponUsage: existing, alreadyRestored: true };
+      }
+
+      const updatedCoupon = await Coupon.findOneAndUpdate(
+        { _id: reversed.coupon, usedCount: { $gt: 0 } },
+        { $inc: { usedCount: -1 } },
+        { returnDocument: 'after', ...sessionOpt },
+      );
+      if (!updatedCoupon) {
+        throw new AppError(
+          'Coupon usedCount counter is inconsistent and cannot be decremented',
+          409,
+          'COUPON_RESTORATION_INCONSISTENT',
+        );
+      }
+
+      await CouponUserCounter.findOneAndUpdate(
+        { coupon: reversed.coupon, user: reversed.user, activeCount: { $gt: 0 } },
+        { $inc: { activeCount: -1 } },
+        { returnDocument: 'after', ...sessionOpt },
+      );
+
+      return { couponUsage: reversed, alreadyRestored: false };
+    }
+
+    throw new AppError(
+      `Cannot restore coupon usage in unexpected status '${existing.status}'`,
+      409,
+      'COUPON_RESTORATION_INCONSISTENT',
+    );
+  });
+};
+
 export default {
   reserveCouponUsage,
   commitCouponUsage,
   releaseCouponUsage,
+  reverseCouponUsage,
 };

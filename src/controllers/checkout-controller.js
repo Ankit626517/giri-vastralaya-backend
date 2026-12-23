@@ -7,6 +7,7 @@ export const previewCheckoutPricing = asyncHandler(async (req, res) => {
   const preview = await priceCalculationService.calculateCheckoutPricing({
     userId,
     addressId: req.body.addressId,
+    billingAddressId: req.body.billingAddressId || null,
     shippingRateId: req.body.shippingRateId,
     couponCode: req.body.couponCode,
     paymentMethod: req.body.paymentMethod,
@@ -24,6 +25,7 @@ export const validateCheckout = asyncHandler(async (req, res) => {
   const { validatedPreview } = await checkoutValidationService.validateCheckoutForOrder({
     userId,
     addressId: req.body.addressId,
+    billingAddressId: req.body.billingAddressId || null,
     shippingRateId: req.body.shippingRateId,
     couponCode: req.body.couponCode,
     paymentMethod: req.body.paymentMethod,

@@ -50,7 +50,17 @@ const couponUsageSchema = new Schema(
       type: Date,
       default: null,
     },
+    reversedAt: {
+      type: Date,
+      default: null,
+    },
     releaseReason: {
+      type: String,
+      trim: true,
+      maxlength: 200,
+      default: null,
+    },
+    reversalReason: {
       type: String,
       trim: true,
       maxlength: 200,

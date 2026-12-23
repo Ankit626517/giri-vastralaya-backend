@@ -28,7 +28,8 @@ MongoDB with Mongoose. All collections have created and updated timestamps. Core
 | coupons | Discounts | name, description, code (unique), type (percent or flat), value, minOrderAmount, maxDiscount, startsAt (UTC), expiresAt (UTC), totalUsageLimit (nullable), perUserLimit (nullable), usedCount, reservedCount, isActive, isDeleted, deletedAt, createdBy, updatedBy |
 | coupon_usages | Who used what | coupon, user, order (unique per coupon + order), status (RESERVED, REDEEMED, RELEASED, EXPIRED), expiresAt, lifecycle timestamps |
 | coupon_user_counters | Concurrency-safe per-user coupon limits | coupon, user (unique `{ coupon, user }`), activeCount |
-| orders | Purchases | orderNumber (unique, GV-YYYYMMDD-NNNNNN), user, currency (INR), status (PENDING_PAYMENT/PENDING_COD_CONFIRMATION..DELIVERED/CANCELLED), paymentStatus, paymentMethod (cod/online), reservationExpiresAt, immutable customerSnapshot, shippingAddressSnapshot, items snapshot, pricingSnapshot, couponSnapshot, shippingSnapshot, policySnapshot, cancellation, statusHistory, refundedAmount |
+| orders | Purchases | orderNumber (unique, GV-YYYYMMDD-NNNNNN), user, currency (INR), status (PENDING_PAYMENT/PENDING_COD_CONFIRMATION..DELIVERED/CANCELLED), paymentStatus, paymentMethod (cod/online), reservationExpiresAt, immutable customerSnapshot, shippingAddressSnapshot, billingAddressSnapshot, taxSnapshot, items snapshot, pricingSnapshot, couponSnapshot, shippingSnapshot, policySnapshot, cancellation, shipment (nullable), invoice (nullable summary: invoiceId, invoiceNumber, issuedAt), statusHistory, refundedAmount |
+| invoices | Immutable order invoices | order (unique), user, invoiceNumber (unique, GV/YY-YY/NNNNNN), financialYear, documentType (TAX_INVOICE, BILL_OF_SUPPLY, COMMERCIAL_INVOICE), currency (INR), generationStatus (PENDING, GENERATING, READY, FAILED), sellerSnapshot, customerSnapshot, billingAddressSnapshot, shippingAddressSnapshot, itemsSnapshot, pricingSnapshot, taxSnapshot, paymentSnapshot, issuedAt, pdfObjectKey, pdfChecksum, pdfSizeBytes, templateVersion, generationAttempts, workerLockId, generationStartedAt, generationCompletedAt |
 | order_idempotencies | Order placement idempotency | user, key (unique `{ user, key }`), requestHash, order (unique), orderNumber |
 | counters | Atomic sequences | `_id` (e.g. `order_number:YYYYMMDD` in IST), seq (safe integer) |
 | payments | Razorpay records | order, user, provider, attemptId (unique), receipt (unique, <= 40 chars), amount (paise >= 100), currency (INR), initiationStatus (INITIATING, PROVIDER_ORDER_CREATED, FAILED, RECONCILIATION_REQUIRED), providerPaymentStatus, razorpayOrderId, razorpayPaymentId, signatureVerified, reconciliationRequired, reconciliationReason, lastFailedPaymentId, latePaymentId, latePaymentAmount, conflictingPaymentIds, capturedAt, failureCode, failureReason |
@@ -77,6 +78,19 @@ MongoDB with Mongoose. All collections have created and updated timestamps. Core
 - inventory_reservations: `order` unique, `idempotencyKey` unique, `{ status, expiresAt }`, `{ user, createdAt: -1 }`
 - audit_logs: entity plus created time
 - processed_images: key unique
+- inventory_restorations (C4.12): `order` unique, `{ status, requestedAt: -1, _id: -1 }`, `{ 'items.variantId', status }`, `{ orderNumber }`
+- refund_obligations (C4.12): `dedupKey` unique (`capture:{provider}:{providerPaymentId}:{obligationType}` or `order:{orderId}:payment:{paymentId}:{obligationType}`), `{ order, createdAt: -1 }`, `{ user, createdAt: -1 }`, `{ status, createdAt: -1 }`
+- notifications (C4.12): `{ recipientType, recipientId, eventKey }` unique, `{ recipientType, recipientId, createdAt: -1, _id: -1 }`, `{ recipientType, recipientId, readAt, createdAt: -1, _id: -1 }`
+
+## C4.12 Schema Extensions
+
+- `orders.cancellation`: Extended with `reasonCode`, `reasonNote`, `previousStatus`, `source`, `inventoryRestorationId`, `refundObligationId` (retains legacy `reason`, `cancelledBy`, `cancelledByActorType`, `cancelledAt`).
+- `coupon_usages`: Extended `status` enum with `REVERSED`; added `reversedAt` and `reversalReason`.
+- `invoices`: Extended `generationStatus` enum with `VOIDED`; added `isVoided`, `voidedAt`, `voidedBy`, `voidedByType`, `voidReason`, `voidSource`, `cancellationOrderId`. Invoice numbers, financial years, and snapshots are never deleted or reused.
+- `payments`: Added bounded `capturedPayments[]` array preserving distinct verified capture evidence alongside legacy `latePaymentId`, `latePaymentAmount`, and `conflictingPaymentIds`.
+- `inventory_restorations`: Durable per-order verification record for committed stock (`PENDING_VERIFICATION | RESTORED | RESOLVED_WITH_ADJUSTMENT`), preserving immutable `committedQuantity` and recording `resellableQuantity`, `nonResellableQuantity`, `dispositionNote`, and append-only `verificationHistory`.
+- `refund_obligations`: Durable financial obligation record in integer paise (`PENDING_INITIATION | RECONCILIATION_REQUIRED`). Actual refund execution belongs to C4.14.
+- `notifications`: Recipient-scoped persistent in-app notification foundation (`CUSTOMER | ADMIN`) with independent per-admin `readAt` state and no TTL retention auto-delete.
 
 ## Seed Data
 

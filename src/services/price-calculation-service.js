@@ -9,6 +9,7 @@ import { getCartWithLivePrices } from './cart-service.js';
 import { validateCouponForCustomer } from './coupon-service.js';
 import { calculateShippingQuote } from './shipping-quote-service.js';
 import { getStoreSettings } from './store-settings-service.js';
+import { calculateOrderTaxBreakdown } from './tax-calculation-service.js';
 
 export const assertSafeNonNegativeInt = (value, label = 'Monetary value') => {
   if (!Number.isSafeInteger(value) || value < 0) {
@@ -101,7 +102,13 @@ export const canonicalSerialize = (value) => {
   return `{${keys.map((k) => `${JSON.stringify(k)}:${canonicalSerialize(value[k])}`).join(',')}}`;
 };
 
-export const computeCheckoutFingerprint = ({ userId, address, preview, settings }) => {
+export const computeCheckoutFingerprint = ({
+  userId,
+  address,
+  billingAddress = null,
+  preview,
+  settings,
+}) => {
   const sortedLines = [...preview.lines]
     .sort((a, b) => {
       const keyA = `${a.productId}:${a.variantSku}`;
@@ -134,6 +141,15 @@ export const computeCheckoutFingerprint = ({ userId, address, preview, settings 
       pincode: address.pincode,
       country: address.country ?? address.countryCode ?? 'IN',
     },
+    billingAddress: billingAddress
+      ? {
+          id: billingAddress._id?.toString?.() || null,
+          line1: billingAddress.line1,
+          city: billingAddress.city,
+          state: billingAddress.state,
+          pincode: billingAddress.pincode,
+        }
+      : null,
     lines: sortedLines,
     coupon: preview.coupon
       ? {
@@ -179,29 +195,46 @@ export const computeCheckoutFingerprint = ({ userId, address, preview, settings 
 export const calculateCheckoutPricing = async ({
   userId,
   addressId,
+  billingAddressId = null,
   shippingRateId,
   couponCode,
   paymentMethod,
   preloadedCart = null,
   preloadedSettings = null,
   preloadedAddress = null,
+  preloadedBillingAddress = null,
   session = null,
 }) => {
-  // 1. Resolve authoritative StoreSettings, Customer Address, and Cart Snapshot once
+  // 1. Resolve authoritative StoreSettings, Customer Address, Optional Billing Address, and Cart Snapshot once
   // Execute sequentially when sharing a MongoDB transaction session.
+  const needsDistinctBilling =
+    billingAddressId && billingAddressId.toString() !== addressId.toString();
+
   let settings;
   let address;
+  let billingAddress;
   let cart;
   if (session) {
     settings = preloadedSettings || (await getStoreSettings({ session }));
     address = preloadedAddress || (await getAddressById(userId, addressId, { session }));
+    billingAddress = needsDistinctBilling
+      ? preloadedBillingAddress || (await getAddressById(userId, billingAddressId, { session }))
+      : address;
     cart = preloadedCart || (await getCartWithLivePrices(userId, { session }));
   } else {
-    [settings, address, cart] = await Promise.all([
+    [settings, address, billingAddress, cart] = await Promise.all([
       preloadedSettings ? Promise.resolve(preloadedSettings) : getStoreSettings(),
       preloadedAddress ? Promise.resolve(preloadedAddress) : getAddressById(userId, addressId),
+      needsDistinctBilling
+        ? preloadedBillingAddress
+          ? Promise.resolve(preloadedBillingAddress)
+          : getAddressById(userId, billingAddressId)
+        : Promise.resolve(null),
       preloadedCart ? Promise.resolve(preloadedCart) : getCartWithLivePrices(userId),
     ]);
+    if (!needsDistinctBilling) {
+      billingAddress = address;
+    }
   }
 
   if (settings.availability.maintenanceMode || !settings.order.acceptOrders) {
@@ -372,43 +405,55 @@ export const calculateCheckoutPricing = async ({
     throw new AppError('Invalid payment method', 400, 'PAYMENT_METHOD_UNAVAILABLE');
   }
 
-  // 7. GST & Tax handling
-  let additionalTax = 0;
-  let checkoutReady = true;
-  const readinessErrors = [];
+  // 7. GST & Tax handling via centralized tax-calculation-service
   const taxMode = settings.tax.taxPricingMode || 'inclusive';
-
-  if (taxMode === 'exclusive') {
+  let taxProductsMap = new Map();
+  if (settings.tax.gstRegistered === true || taxMode === 'exclusive') {
     const productIds = [
       ...new Set(lines.map((l) => l.productId).filter((id) => mongoose.isValidObjectId(id))),
     ];
     const products = await Product.find({ _id: { $in: productIds } })
       .select('gstPercent hsnCode')
       .lean();
-    const taxProductMap = new Map(products.map((p) => [p._id.toString(), p]));
+    taxProductsMap = new Map(products.map((p) => [p._id.toString(), p]));
+  }
 
-    const allProductsHaveExplicitGst = lines.every((l) => {
-      const p = taxProductMap.get(l.productId);
-      return p && Number.isInteger(p.gstPercent) && p.gstPercent >= 0;
-    });
+  const linesForTax = lines.map((l) => {
+    const p = taxProductsMap.get(l.productId);
+    return {
+      ...l,
+      gstPercent: p?.gstPercent ?? null,
+      hsnCode: p?.hsnCode ?? null,
+    };
+  });
 
-    const isExclusiveConfigComplete =
-      settings.tax.gstRegistered === true &&
-      Boolean(settings.tax.gstin) &&
-      allProductsHaveExplicitGst &&
-      shippingCharge === 0 &&
-      codCharge === 0;
+  const taxResult = calculateOrderTaxBreakdown({
+    lines: linesForTax,
+    shippingCharge,
+    codCharge,
+    settings,
+    billingAddress,
+    shippingAddress: address,
+    requireApprovedPolicy: false,
+  });
 
-    if (!isExclusiveConfigComplete) {
-      additionalTax = null;
-      checkoutReady = false;
-      readinessErrors.push('TAX_CONFIGURATION_INCOMPLETE');
-    } else {
-      additionalTax = lines.reduce((acc, line) => {
-        const p = taxProductMap.get(line.productId);
-        const lineTax = Math.round((line.lineNetSubtotal * p.gstPercent) / 100);
-        return safeAdd(acc, lineTax);
-      }, 0);
+  const additionalTax = taxResult.ready ? taxResult.additionalTax : null;
+  const checkoutReady = taxResult.ready;
+  const readinessErrors = [...taxResult.readinessErrors];
+
+  if (taxResult.ready && Array.isArray(taxResult.lineBreakdowns)) {
+    for (let i = 0; i < lines.length; i += 1) {
+      const tb = taxResult.lineBreakdowns[i];
+      if (tb) {
+        lines[i].taxableValue = tb.taxableValue;
+        lines[i].taxAmount = taxMode === 'exclusive' ? tb.taxAmount : 0;
+        lines[i].embeddedTaxAmount = tb.taxAmount;
+        lines[i].cgstAmount = tb.cgstAmount;
+        lines[i].sgstAmount = tb.sgstAmount;
+        lines[i].igstAmount = tb.igstAmount;
+        lines[i].gstPercent = tb.gstPercent;
+        lines[i].hsnCode = tb.hsnCode;
+      }
     }
   }
 
@@ -439,6 +484,7 @@ export const calculateCheckoutPricing = async ({
       mode: taxMode,
       gstRegistered: settings.tax.gstRegistered,
       additionalTax,
+      snapshot: taxResult.taxSnapshot,
     },
     coupon: couponPreview
       ? {
@@ -468,6 +514,7 @@ export const calculateCheckoutPricing = async ({
   previewResult.checkoutFingerprint = computeCheckoutFingerprint({
     userId,
     address,
+    billingAddress: needsDistinctBilling ? billingAddress : null,
     preview: previewResult,
     settings,
   });

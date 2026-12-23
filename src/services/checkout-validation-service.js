@@ -29,6 +29,7 @@ const fingerprintsMatch = (provided, current) => {
 export const validateCheckoutForOrder = async ({
   userId,
   addressId,
+  billingAddressId = null,
   shippingRateId,
   couponCode,
   paymentMethod,
@@ -56,32 +57,45 @@ export const validateCheckoutForOrder = async ({
     throw new AppError('Customer account is inactive or not found', 401, 'AUTHENTICATION_INVALID');
   }
 
-  // 2. Load StoreSettings, Address, and single Cart snapshot (sequentially when sharing a session)
+  const needsDistinctBilling =
+    billingAddressId && billingAddressId.toString() !== addressId.toString();
+
+  // 2. Load StoreSettings, Address, Optional Billing Address, and single Cart snapshot (sequentially when sharing a session)
   let settings;
   let address;
+  let billingAddress;
   let cart;
   if (session) {
     settings = await getStoreSettings({ session });
     address = await getAddressById(userId, addressId, { session });
+    billingAddress = needsDistinctBilling
+      ? await getAddressById(userId, billingAddressId, { session })
+      : address;
     cart = await getCartWithLivePrices(userId, { session });
   } else {
-    [settings, address, cart] = await Promise.all([
+    [settings, address, billingAddress, cart] = await Promise.all([
       getStoreSettings(),
       getAddressById(userId, addressId),
+      needsDistinctBilling ? getAddressById(userId, billingAddressId) : Promise.resolve(null),
       getCartWithLivePrices(userId),
     ]);
+    if (!needsDistinctBilling) {
+      billingAddress = address;
+    }
   }
 
   // 3. Run centralized C3.7 price calculation using the shared snapshot
   const preview = await calculateCheckoutPricing({
     userId,
     addressId,
+    billingAddressId: needsDistinctBilling ? billingAddressId : null,
     shippingRateId,
     couponCode,
     paymentMethod,
     preloadedCart: cart,
     preloadedSettings: settings,
     preloadedAddress: address,
+    preloadedBillingAddress: billingAddress,
     session,
   });
 
@@ -168,6 +182,7 @@ export const validateCheckoutForOrder = async ({
     orderNumber: 'GV-00000000-000000', // Placeholder only; real orderNumber is generated atomically in C4.3/C4.4
     user,
     address,
+    billingAddress,
     orderItemsMeta,
     shippingQuoteMethod: { rateId: preview.shipping.rateId },
     shippingZoneId: rateDoc?.shippingZone ?? null,

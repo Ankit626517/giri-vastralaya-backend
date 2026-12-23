@@ -1,3 +1,7 @@
+import {
+  INVENTORY_RESTORATION_STATUSES,
+  REFUND_OBLIGATION_STATUSES,
+} from '../constants/cancellation-constants.js';
 import { RESERVATION_STATUSES } from '../constants/inventory-reservation-constants.js';
 import {
   ADMIN_ALLOWED_STATUS_TRANSITIONS,
@@ -13,8 +17,10 @@ import {
 } from '../constants/order-constants.js';
 import { PROVIDER_PAYMENT_STATUSES } from '../constants/payment-constants.js';
 import InventoryReservation from '../models/inventory-reservation-model.js';
+import InventoryRestoration from '../models/inventory-restoration-model.js';
 import Order from '../models/order-model.js';
 import Payment from '../models/payment-model.js';
+import RefundObligation from '../models/refund-obligation-model.js';
 import { AppError } from '../utils/app-error.js';
 import logger from '../utils/logger.js';
 import { validateOrderStateTransition } from './order-lifecycle-service.js';
@@ -26,7 +32,7 @@ import {
 } from './order-query-service.js';
 
 const ADMIN_ORDER_LIST_PROJECTION =
-  'orderNumber user customerSnapshot status paymentStatus paymentMethod currency pricingSnapshot.grandTotal items.product items.title items.sku items.imageKey items.variantAttributes.size items.variantAttributes.color items.quantity reservationExpiresAt createdAt';
+  'orderNumber user customerSnapshot status paymentStatus paymentMethod currency pricingSnapshot.grandTotal items.product items.title items.sku items.imageKey items.variantAttributes.size items.variantAttributes.color items.quantity reservationExpiresAt invoice createdAt';
 
 const ADMIN_PAYMENT_PROJECTION =
   'providerPaymentStatus amount currency razorpayOrderId razorpayPaymentId capturedAt reconciliationRequired reconciliationReason';
@@ -64,6 +70,14 @@ export const formatAdminOrderSummary = (order) => {
     itemPreviewLimit: ORDER_HISTORY_ITEM_PREVIEW_LIMIT,
     hasMoreItems: items.length > ORDER_HISTORY_ITEM_PREVIEW_LIMIT,
     itemsPreview,
+    invoice:
+      order.invoice && order.invoice.invoiceNumber && order.invoice.issuedAt
+        ? {
+            invoiceNumber: order.invoice.invoiceNumber,
+            issuedAt: order.invoice.issuedAt,
+            downloadAvailable: true,
+          }
+        : null,
     reservationExpiresAt: PENDING_ORDER_STATUSES.has(order.status)
       ? order.reservationExpiresAt || null
       : null,
@@ -101,6 +115,26 @@ export const formatAdminPaymentSummary = (order, payment = null) => ({
   reconciliationRequired: Boolean(payment?.reconciliationRequired),
   reconciliationReason: payment?.reconciliationReason || null,
 });
+
+export const formatAdminShipment = (shipment) => {
+  if (!shipment) return null;
+  return {
+    courierName: shipment.courierName,
+    trackingNumber: shipment.trackingNumber,
+    trackingUrl: shipment.trackingUrl ?? null,
+    estimatedDeliveryDate: shipment.estimatedDeliveryDate ?? null,
+    shippedAt: shipment.shippedAt,
+    shippedBy: shipment.shippedBy ? shipment.shippedBy.toString() : null,
+    updatedAt: shipment.updatedAt,
+    updatedBy: shipment.updatedBy ? shipment.updatedBy.toString() : null,
+    correctionHistory: (shipment.correctionHistory || []).map((entry) => ({
+      changedFields: entry.changedFields || [],
+      reason: entry.reason,
+      updatedBy: entry.updatedBy ? entry.updatedBy.toString() : null,
+      updatedAt: entry.updatedAt,
+    })),
+  };
+};
 
 export const formatAdminOrderDetails = (order, payment = null) => ({
   orderId: order._id.toString(),
@@ -200,6 +234,38 @@ export const formatAdminOrderDetails = (order, payment = null) => ({
     taxPricingMode: order.policySnapshot.taxPricingMode,
   },
   payment: formatAdminPaymentSummary(order, payment),
+  shipment: formatAdminShipment(order.shipment),
+  invoice:
+    order.invoice && order.invoice.invoiceNumber && order.invoice.issuedAt
+      ? {
+          invoiceId: order.invoice.invoiceId ? order.invoice.invoiceId.toString() : null,
+          invoiceNumber: order.invoice.invoiceNumber,
+          issuedAt: order.invoice.issuedAt,
+          downloadAvailable: true,
+        }
+      : null,
+  taxSnapshot: order.taxSnapshot || null,
+  cancellation:
+    order.status === ORDER_STATUSES.CANCELLED
+      ? {
+          cancelledAt: order.cancellation?.cancelledAt || null,
+          cancelledBy: order.cancellation?.cancelledBy
+            ? order.cancellation.cancelledBy.toString()
+            : null,
+          cancelledByActorType: order.cancellation?.cancelledByActorType || null,
+          previousStatus: order.cancellation?.previousStatus || null,
+          reasonCode: order.cancellation?.reasonCode || null,
+          reasonNote: order.cancellation?.reasonNote || null,
+          reason: order.cancellation?.reason || null,
+          source: order.cancellation?.source || null,
+          inventoryRestorationId: order.cancellation?.inventoryRestorationId
+            ? order.cancellation.inventoryRestorationId.toString()
+            : null,
+          refundObligationId: order.cancellation?.refundObligationId
+            ? order.cancellation.refundObligationId.toString()
+            : null,
+        }
+      : null,
   timeline: formatAdminOrderTimeline(order.statusHistory),
 });
 
@@ -293,11 +359,37 @@ export const getAdminOrderStats = async ({ startDate, endDate } = {}) => {
           },
           { $count: 'count' },
         ],
+        cancelledByActor: [
+          {
+            $match: {
+              status: ORDER_STATUSES.CANCELLED,
+            },
+          },
+          {
+            $group: {
+              _id: '$cancellation.cancelledByActorType',
+              count: { $sum: 1 },
+            },
+          },
+        ],
       },
     },
   ];
 
-  const [agg] = await Order.aggregate(pipeline);
+  const [agg, pendingInventoryRestorations, pendingRefundObligations] = await Promise.all([
+    Order.aggregate(pipeline).then((rows) => rows[0]),
+    InventoryRestoration.countDocuments({
+      status: INVENTORY_RESTORATION_STATUSES.PENDING_VERIFICATION,
+    }),
+    RefundObligation.countDocuments({
+      status: {
+        $in: [
+          REFUND_OBLIGATION_STATUSES.PENDING_INITIATION,
+          REFUND_OBLIGATION_STATUSES.RECONCILIATION_REQUIRED,
+        ],
+      },
+    }),
+  ]);
   const byStatus = Object.fromEntries(ORDER_STATUS_VALUES.map((s) => [s, 0]));
   for (const row of agg?.byStatus || []) {
     if (row._id in byStatus) byStatus[row._id] = row.count;
@@ -313,10 +405,22 @@ export const getAdminOrderStats = async ({ startDate, endDate } = {}) => {
     if (row._id in byPaymentMethod) byPaymentMethod[row._id] = row.count;
   }
 
+  const actorCounts = { customer: 0, admin: 0, system: 0 };
+  for (const row of agg?.cancelledByActor || []) {
+    if (row._id in actorCounts) actorCounts[row._id] = row.count;
+  }
+
   return {
     totalOrders: agg?.totals?.[0]?.count || 0,
     byStatus,
     expiredOrders: agg?.expiredOrders?.[0]?.count || 0,
+    cancellationStats: {
+      customerCancelled: actorCounts.customer,
+      adminCancelled: actorCounts.admin,
+      systemCancelled: actorCounts.system,
+      pendingInventoryRestorations,
+      pendingRefundObligations,
+    },
     byPaymentStatus,
     byPaymentMethod,
   };

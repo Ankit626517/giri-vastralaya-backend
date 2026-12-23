@@ -163,4 +163,40 @@ export const paymentVerificationRateLimitMiddleware = rateLimit({
   },
 });
 
+export const cancellationRateLimitMiddleware = rateLimit({
+  legacyHeaders: false,
+  limit: getPositiveInteger('CANCELLATION_RATE_LIMIT_MAX_REQUESTS', 20),
+  standardHeaders: 'draft-8',
+  validate: { default: true, keyGeneratorIpFallback: false },
+  windowMs: getPositiveInteger('CANCELLATION_RATE_LIMIT_WINDOW_MS', 15 * 60 * 1000),
+  keyGenerator: (request) => request.user?.id || request.ip,
+  handler: (_request, _response, next) => {
+    next(
+      new AppError(
+        'Too many cancellation requests, please try again later',
+        429,
+        'CANCELLATION_RATE_LIMITED',
+      ),
+    );
+  },
+});
+
+export const notificationMutationRateLimitMiddleware = rateLimit({
+  legacyHeaders: false,
+  limit: getPositiveInteger('NOTIFICATION_RATE_LIMIT_MAX_REQUESTS', 60),
+  standardHeaders: 'draft-8',
+  validate: { default: true, keyGeneratorIpFallback: false },
+  windowMs: getPositiveInteger('NOTIFICATION_RATE_LIMIT_WINDOW_MS', 15 * 60 * 1000),
+  keyGenerator: (request) => request.user?.id || request.ip,
+  handler: (_request, _response, next) => {
+    next(
+      new AppError(
+        'Too many notification update requests, please try again later',
+        429,
+        'NOTIFICATION_RATE_LIMITED',
+      ),
+    );
+  },
+});
+
 export const requestSanitizers = [mongoSanitize(), hpp()];

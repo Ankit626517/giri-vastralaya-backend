@@ -10,6 +10,7 @@ const objectIdSchema = z
 
 const baseCheckoutFields = {
   addressId: objectIdSchema,
+  billingAddressId: objectIdSchema.optional().nullable(),
   shippingRateId: objectIdSchema,
   couponCode: z
     .string()

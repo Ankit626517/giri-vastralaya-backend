@@ -319,13 +319,15 @@ export const releaseInventoryReservation = async ({
       }
     }
 
+    const logActorType = actorType === 'customer' ? 'user' : actorType;
+
     for (const item of released.items) {
       await applyProductVariantStockUpdate({
         productId: item.product,
         variantId: item.variantId,
         adjustment: item.quantity,
         reason: 'release',
-        actor: { actorType, actorId },
+        actor: { actorType: logActorType, actorId },
         reference: { entityType: 'order', entityId: orderId.toString() },
         notes: `Inventory released (${reason})`,
         session,

@@ -1,8 +1,10 @@
 import mongoose from 'mongoose';
 
+import { INVENTORY_RESTORATION_STATUSES } from '../constants/cancellation-constants.js';
 import { RESERVATION_STATUSES } from '../constants/inventory-reservation-constants.js';
 import InventoryLog from '../models/inventory-log-model.js';
 import InventoryReservation from '../models/inventory-reservation-model.js';
+import InventoryRestoration from '../models/inventory-restoration-model.js';
 import Product from '../models/product-model.js';
 import { AppError } from '../utils/app-error.js';
 import logger from '../utils/logger.js';
@@ -358,6 +360,20 @@ export const applyProductVariantStockUpdate = async (params) => {
         'Cannot remove or replace a variant that has active inventory reservations',
         409,
         'VARIANT_HAS_ACTIVE_RESERVATION',
+      );
+    }
+
+    const pendingRestoration = await InventoryRestoration.findOne({
+      status: INVENTORY_RESTORATION_STATUSES.PENDING_VERIFICATION,
+      'items.variantId': { $in: removedVariantIds },
+    })
+      .select('_id')
+      .lean();
+    if (pendingRestoration) {
+      throw new AppError(
+        'Cannot remove or replace a variant referenced by a pending inventory restoration obligation',
+        409,
+        'VARIANT_HAS_PENDING_RESTORATION',
       );
     }
   }

@@ -10,6 +10,12 @@ import {
   SUPPORTED_CURRENCY,
   TAX_PRICING_MODES,
 } from '../constants/store-settings-constants.js';
+import {
+  INDIAN_STATE_MAP,
+  SAC_CODE_REGEX,
+  SHIPPING_COD_TAX_MODES,
+  TAX_ROUNDING_MODES,
+} from '../constants/tax-constants.js';
 
 const emptyObject = z.object({}).strict();
 
@@ -137,6 +143,8 @@ const returnPolicyPatchSchema = z
   })
   .strict();
 
+const nullableGstRateSchema = z.number().min(0).max(28).nullable().optional();
+
 const taxPatchSchema = z
   .object({
     legalBusinessName: nullableTrimmedString(200),
@@ -149,6 +157,45 @@ const taxPatchSchema = z
       .nullable()
       .optional(),
     taxPricingMode: z.enum(TAX_PRICING_MODES).optional(),
+    taxPolicyApproved: z.boolean().optional(),
+    sellerStateCode: z
+      .string()
+      .trim()
+      .refine((v) => Boolean(INDIAN_STATE_MAP[v]), 'Invalid 2-digit Indian GST state code')
+      .nullable()
+      .optional(),
+    apparelRule: z
+      .object({
+        enabled: z.boolean().optional(),
+        thresholdPaise: nullablePaiseSchema,
+        belowThresholdPercent: nullableGstRateSchema,
+        aboveThresholdPercent: nullableGstRateSchema,
+      })
+      .strict()
+      .optional(),
+    shippingTaxMode: z.enum(SHIPPING_COD_TAX_MODES).optional(),
+    shippingTaxRatePercent: nullableGstRateSchema,
+    shippingSacCode: z
+      .string()
+      .trim()
+      .regex(SAC_CODE_REGEX, 'SAC code must be 4 to 8 digits')
+      .nullable()
+      .optional(),
+    codTaxMode: z.enum(SHIPPING_COD_TAX_MODES).optional(),
+    codTaxRatePercent: nullableGstRateSchema,
+    codSacCode: z
+      .string()
+      .trim()
+      .regex(SAC_CODE_REGEX, 'SAC code must be 4 to 8 digits')
+      .nullable()
+      .optional(),
+    roundingMode: z.enum(TAX_ROUNDING_MODES).optional(),
+    invoicePrefix: z
+      .string()
+      .trim()
+      .toUpperCase()
+      .regex(/^[A-Z0-9]{2,10}$/, 'invoicePrefix must be 2 to 10 alphanumeric characters')
+      .optional(),
   })
   .strict();
 

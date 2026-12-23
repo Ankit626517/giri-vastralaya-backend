@@ -16,11 +16,13 @@ import Cart from '../../src/models/cart-model.js';
 import Coupon from '../../src/models/coupon-model.js';
 import CouponUsage from '../../src/models/coupon-usage-model.js';
 import InventoryReservation from '../../src/models/inventory-reservation-model.js';
+import Notification from '../../src/models/notification-model.js';
 import Order from '../../src/models/order-model.js';
 import Payment from '../../src/models/payment-model.js';
 import PaymentWebhookEvent, {
   WEBHOOK_EVENT_STATUSES,
 } from '../../src/models/payment-webhook-event-model.js';
+import RefundObligation from '../../src/models/refund-obligation-model.js';
 import User from '../../src/models/user-model.js';
 import { reconcilePaymentAttempt } from '../../src/services/payment-reconciliation-service.js';
 import { verifyCustomerRazorpayPayment } from '../../src/services/payment-verification-service.js';
@@ -355,6 +357,15 @@ test('verifyCustomerRazorpayPayment verifies provider amount/currency/order, han
   assert.equal(capRes.data.paymentStatus, PAYMENT_STATUSES.PAID);
 
   // Late captured payment on expired reservation -> records evidence & throws ORDER_RESERVATION_EXPIRED
+  const origRefundFindOne = RefundObligation.findOne;
+  const origRefundCreate = RefundObligation.create;
+  const origUserFind = User.find;
+  const origNotifUpdateOne = Notification.updateOne;
+  RefundObligation.findOne = () => ({ lean: async () => null });
+  RefundObligation.create = async (docs) =>
+    docs.map((d) => ({ ...d, _id: new mongoose.Types.ObjectId(), toObject: () => ({ ...d }) }));
+  User.find = () => ({ select: () => ({ lean: async () => [] }) });
+  Notification.updateOne = async () => ({ upsertedCount: 1 });
   Order.findById = () => ({
     lean: async () => baseOrder({ reservationExpiresAt: new Date(Date.now() - 10_000) }),
   });
@@ -363,28 +374,35 @@ test('verifyCustomerRazorpayPayment verifies provider amount/currency/order, han
     reconciledSet = u.$set;
     return { lean: async () => basePayment(u.$set) };
   };
-  await assert.rejects(
-    () =>
-      verifyCustomerRazorpayPayment({
-        userId: customerId,
-        orderId,
-        razorpayOrderId: 'order_rzp_unit1',
-        razorpayPaymentId: 'pay_unit_1',
-        razorpaySignature: sig,
-        razorpayClient: {
-          payments: {
-            fetch: async () => ({
-              id: 'pay_unit_1',
-              order_id: 'order_rzp_unit1',
-              amount: 205000,
-              currency: 'INR',
-              status: 'captured',
-            }),
+  try {
+    await assert.rejects(
+      () =>
+        verifyCustomerRazorpayPayment({
+          userId: customerId,
+          orderId,
+          razorpayOrderId: 'order_rzp_unit1',
+          razorpayPaymentId: 'pay_unit_1',
+          razorpaySignature: sig,
+          razorpayClient: {
+            payments: {
+              fetch: async () => ({
+                id: 'pay_unit_1',
+                order_id: 'order_rzp_unit1',
+                amount: 205000,
+                currency: 'INR',
+                status: 'captured',
+              }),
+            },
           },
-        },
-      }),
-    { code: 'ORDER_RESERVATION_EXPIRED' },
-  );
+        }),
+      { code: 'ORDER_RESERVATION_EXPIRED' },
+    );
+  } finally {
+    RefundObligation.findOne = origRefundFindOne;
+    RefundObligation.create = origRefundCreate;
+    User.find = origUserFind;
+    Notification.updateOne = origNotifUpdateOne;
+  }
   assert.equal(reconciledSet.reconciliationRequired, true);
   assert.equal(reconciledSet.latePaymentId, 'pay_unit_1');
 });

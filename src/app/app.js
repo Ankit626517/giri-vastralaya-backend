@@ -29,12 +29,15 @@ import shippingRoutes from '../routes/shipping-routes.js';
 import storeSettingsRoutes from '../routes/store-settings-routes.js';
 import adminCategoryRoutes from '../routes/admin-category-routes.js';
 import adminCouponRoutes from '../routes/admin-coupon-routes.js';
+import adminInventoryRestorationRoutes from '../routes/admin-inventory-restoration-routes.js';
+import adminNotificationRoutes from '../routes/admin-notification-routes.js';
 import adminOrderRoutes from '../routes/admin-order-routes.js';
 import adminProductRoutes from '../routes/admin-product-routes.js';
 import adminShippingRoutes from '../routes/admin-shipping-routes.js';
 import adminStoreSettingsRoutes from '../routes/admin-store-settings-routes.js';
 import adminUploadRoutes from '../routes/admin-upload-routes.js';
 import adminInventoryLogRoutes from '../routes/admin-inventory-log-routes.js';
+import notificationRoutes from '../routes/notification-routes.js';
 
 const app = express();
 
@@ -64,8 +67,11 @@ app.use('/api/v1/coupons', couponRoutes);
 app.use('/api/v1/shipping', shippingRoutes);
 app.use('/api/v1/store', storeSettingsRoutes);
 app.use('/api/v1/home', homeRoutes);
+app.use('/api/v1/notifications', notificationRoutes);
 app.use('/api/v1/admin/categories', adminCategoryRoutes);
 app.use('/api/v1/admin/coupons', adminCouponRoutes);
+app.use('/api/v1/admin/inventory-restorations', adminInventoryRestorationRoutes);
+app.use('/api/v1/admin/notifications', adminNotificationRoutes);
 app.use('/api/v1/admin/orders', adminOrderRoutes);
 app.use('/api/v1/admin/products', adminProductRoutes);
 app.use('/api/v1/admin/shipping', adminShippingRoutes);

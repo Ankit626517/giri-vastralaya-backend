@@ -30,6 +30,7 @@ const PENDING_EXPIRABLE_ORDER_STATUSES = [
 const computeOrderRequestHash = ({
   userId,
   addressId,
+  billingAddressId = null,
   shippingRateId,
   couponCode,
   paymentMethod,
@@ -38,6 +39,7 @@ const computeOrderRequestHash = ({
   const canonical = JSON.stringify({
     userId: userId.toString(),
     addressId: addressId.toString(),
+    billingAddressId: billingAddressId ? billingAddressId.toString() : null,
     shippingRateId: shippingRateId.toString(),
     couponCode: couponCode ? couponCode.trim().toUpperCase() : null,
     paymentMethod,
@@ -86,6 +88,7 @@ const requireTransactionSession = async () => {
 export const placeOrder = async ({
   userId,
   addressId,
+  billingAddressId = null,
   shippingRateId,
   couponCode = null,
   paymentMethod,
@@ -100,6 +103,7 @@ export const placeOrder = async ({
   const requestHash = computeOrderRequestHash({
     userId,
     addressId,
+    billingAddressId,
     shippingRateId,
     couponCode,
     paymentMethod,
@@ -170,6 +174,7 @@ export const placeOrder = async ({
       const { orderContext } = await validateCheckoutForOrder({
         userId,
         addressId,
+        billingAddressId,
         shippingRateId,
         couponCode,
         paymentMethod,

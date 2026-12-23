@@ -8,6 +8,10 @@ import {
   ORDER_STATUS_VALUES,
   PAYMENT_METHOD_VALUES,
   PAYMENT_STATUS_VALUES,
+  SHIPMENT_CORRECTION_REASON_MAX_LENGTH,
+  SHIPMENT_COURIER_MAX_LENGTH,
+  SHIPMENT_TRACKING_NUMBER_MAX_LENGTH,
+  SHIPMENT_TRACKING_URL_MAX_LENGTH,
 } from '../constants/order-constants.js';
 import { COUPON_TYPE_VALUES } from '../constants/coupon-constants.js';
 import { DELIVERY_TYPE_VALUES } from '../constants/shipping-constants.js';
@@ -82,7 +86,11 @@ const orderItemSchema = new Schema(
       default: 0,
       validate: safeNonNegIntValidator,
     },
+    taxableValue: { type: Number, default: 0, validate: safeNonNegIntValidator },
     taxAmount: { type: Number, required: true, default: 0, validate: safeNonNegIntValidator },
+    cgstAmount: { type: Number, default: 0, validate: safeNonNegIntValidator },
+    sgstAmount: { type: Number, default: 0, validate: safeNonNegIntValidator },
+    igstAmount: { type: Number, default: 0, validate: safeNonNegIntValidator },
     gstPercent: { type: Number, default: null },
     hsnCode: { type: String, trim: true, default: null },
     finalLineAmount: { type: Number, required: true, validate: safeNonNegIntValidator },
@@ -164,9 +172,76 @@ const statusHistoryEntrySchema = new Schema(
 const cancellationSchema = new Schema(
   {
     reason: { type: String, trim: true, maxlength: 500, default: null },
+    reasonCode: { type: String, trim: true, maxlength: 64, default: null },
+    reasonNote: { type: String, trim: true, maxlength: 500, default: null },
+    previousStatus: { type: String, enum: [...ORDER_STATUS_VALUES, null], default: null },
+    source: { type: String, trim: true, maxlength: 32, default: null },
     cancelledBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
     cancelledByActorType: { type: String, enum: [...ORDER_ACTOR_TYPES, null], default: null },
     cancelledAt: { type: Date, default: null },
+    inventoryRestorationId: {
+      type: Schema.Types.ObjectId,
+      ref: 'InventoryRestoration',
+      default: null,
+    },
+    refundObligationId: {
+      type: Schema.Types.ObjectId,
+      ref: 'RefundObligation',
+      default: null,
+    },
+  },
+  { _id: false },
+);
+
+const shipmentCorrectionEntrySchema = new Schema(
+  {
+    changedFields: { type: [String], required: true, default: [] },
+    reason: {
+      type: String,
+      required: true,
+      trim: true,
+      maxlength: SHIPMENT_CORRECTION_REASON_MAX_LENGTH,
+    },
+    updatedBy: { type: Schema.Types.ObjectId, ref: 'User', required: true },
+    updatedAt: { type: Date, required: true, default: Date.now },
+  },
+  { _id: true },
+);
+
+const shipmentSchema = new Schema(
+  {
+    courierName: {
+      type: String,
+      required: true,
+      trim: true,
+      maxlength: SHIPMENT_COURIER_MAX_LENGTH,
+    },
+    trackingNumber: {
+      type: String,
+      required: true,
+      trim: true,
+      maxlength: SHIPMENT_TRACKING_NUMBER_MAX_LENGTH,
+    },
+    trackingUrl: {
+      type: String,
+      trim: true,
+      maxlength: SHIPMENT_TRACKING_URL_MAX_LENGTH,
+      default: null,
+    },
+    estimatedDeliveryDate: {
+      type: String,
+      trim: true,
+      match: [/^\d{4}-\d{2}-\d{2}$/, 'estimatedDeliveryDate must be YYYY-MM-DD'],
+      default: null,
+    },
+    shippedAt: { type: Date, required: true },
+    shippedBy: { type: Schema.Types.ObjectId, ref: 'User', required: true },
+    updatedAt: { type: Date, required: true },
+    updatedBy: { type: Schema.Types.ObjectId, ref: 'User', required: true },
+    correctionHistory: {
+      type: [shipmentCorrectionEntrySchema],
+      default: [],
+    },
   },
   { _id: false },
 );
@@ -218,6 +293,16 @@ const orderSchema = new Schema(
       required: true,
       immutable: true,
     },
+    billingAddressSnapshot: {
+      type: addressSnapshotSchema,
+      default: null,
+      immutable: true,
+    },
+    taxSnapshot: {
+      type: Schema.Types.Mixed,
+      default: null,
+      immutable: true,
+    },
     items: {
       type: [orderItemSchema],
       required: true,
@@ -250,6 +335,15 @@ const orderSchema = new Schema(
     cancellation: {
       type: cancellationSchema,
       default: () => ({}),
+    },
+    shipment: {
+      type: shipmentSchema,
+      default: null,
+    },
+    invoice: {
+      invoiceId: { type: Schema.Types.ObjectId, ref: 'Invoice', default: null },
+      invoiceNumber: { type: String, trim: true, default: null },
+      issuedAt: { type: Date, default: null },
     },
     statusHistory: {
       type: [statusHistoryEntrySchema],

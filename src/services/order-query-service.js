@@ -1,4 +1,8 @@
 import {
+  CUSTOMER_CANCELLABLE_STATUSES,
+  getCustomerSafeCancellationReason,
+} from '../constants/cancellation-constants.js';
+import {
   ORDER_EXPIRED_TIMELINE_DESCRIPTION,
   ORDER_HISTORY_DEFAULT_LIMIT,
   ORDER_HISTORY_DEFAULT_PAGE,
@@ -19,7 +23,27 @@ export const PENDING_ORDER_STATUSES = new Set([
 ]);
 
 const ORDER_HISTORY_PROJECTION =
-  'orderNumber status paymentStatus paymentMethod currency pricingSnapshot.grandTotal items.product items.title items.imageKey items.variantAttributes.size items.variantAttributes.color items.quantity reservationExpiresAt createdAt';
+  'orderNumber status paymentStatus paymentMethod currency pricingSnapshot.grandTotal items.product items.title items.imageKey items.variantAttributes.size items.variantAttributes.color items.quantity reservationExpiresAt shipment.courierName shipment.trackingNumber shipment.estimatedDeliveryDate invoice createdAt';
+
+export const formatCompactOrderInvoice = (invoice) => {
+  if (!invoice || !invoice.invoiceNumber || !invoice.issuedAt) return null;
+  return {
+    invoiceNumber: invoice.invoiceNumber,
+    issuedAt: invoice.issuedAt,
+    downloadAvailable: true,
+  };
+};
+
+export const formatCustomerShipment = (shipment) => {
+  if (!shipment) return null;
+  return {
+    courierName: shipment.courierName,
+    trackingNumber: shipment.trackingNumber,
+    trackingUrl: shipment.trackingUrl ?? null,
+    estimatedDeliveryDate: shipment.estimatedDeliveryDate ?? null,
+    shippedAt: shipment.shippedAt,
+  };
+};
 
 export const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -60,9 +84,15 @@ export const deriveCustomerActionEligibility = (order, now = new Date()) => {
     !isReservationExpired,
   );
 
+  const canCancel = Boolean(
+    CUSTOMER_CANCELLABLE_STATUSES.includes(order.status) &&
+    order.policySnapshot?.allowCancellation !== false,
+  );
+
   return {
     canConfirmCod,
     canInitiatePayment,
+    canCancel,
     isReservationExpired,
   };
 };
@@ -112,6 +142,14 @@ export const formatCustomerOrderSummary = (order) => {
     itemPreviewLimit: ORDER_HISTORY_ITEM_PREVIEW_LIMIT,
     hasMoreItems: items.length > ORDER_HISTORY_ITEM_PREVIEW_LIMIT,
     itemsPreview,
+    shipment: order.shipment
+      ? {
+          courierName: order.shipment.courierName,
+          trackingNumber: order.shipment.trackingNumber,
+          estimatedDeliveryDate: order.shipment.estimatedDeliveryDate ?? null,
+        }
+      : null,
+    invoice: formatCompactOrderInvoice(order.invoice),
     reservationExpiresAt: PENDING_ORDER_STATUSES.has(order.status)
       ? order.reservationExpiresAt || null
       : null,
@@ -219,7 +257,34 @@ export const formatCustomerOrderDetails = (order, payment = null, now = new Date
     taxPricingMode: order.policySnapshot.taxPricingMode,
   },
   payment: formatCustomerPaymentSummary(order, payment),
+  shipment: formatCustomerShipment(order.shipment),
+  invoice: formatCompactOrderInvoice(order.invoice),
+  billingAddress: order.billingAddressSnapshot
+    ? {
+        name: order.billingAddressSnapshot.name,
+        phone: order.billingAddressSnapshot.phone,
+        line1: order.billingAddressSnapshot.line1,
+        line2: order.billingAddressSnapshot.line2 ?? null,
+        landmark: order.billingAddressSnapshot.landmark ?? null,
+        city: order.billingAddressSnapshot.city,
+        state: order.billingAddressSnapshot.state,
+        pincode: order.billingAddressSnapshot.pincode,
+        countryCode: order.billingAddressSnapshot.countryCode,
+        type: order.billingAddressSnapshot.type,
+      }
+    : null,
   timeline: formatCustomerOrderTimeline(order.statusHistory),
+  cancellation:
+    order.status === ORDER_STATUSES.CANCELLED && order.cancellation?.cancelledAt
+      ? {
+          cancelledAt: order.cancellation.cancelledAt,
+          reason: getCustomerSafeCancellationReason({
+            reasonCode: order.cancellation.reasonCode,
+            legacyReason: order.cancellation.reason,
+            cancelledByActorType: order.cancellation.cancelledByActorType,
+          }),
+        }
+      : null,
   eligibility: deriveCustomerActionEligibility(order, now),
 });
 
